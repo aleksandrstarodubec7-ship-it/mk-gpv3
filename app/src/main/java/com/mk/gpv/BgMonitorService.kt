@@ -141,7 +141,7 @@ class BgMonitorService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, SERVICE_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(android.R.drawable.sym_def_app_icon)
             .setContentTitle("Моніторинг ГПВ активний")
             .setContentText("Перевірка графіка та робіт кожну хвилину")
             .setPriority(NotificationCompat.PRIORITY_MIN)
