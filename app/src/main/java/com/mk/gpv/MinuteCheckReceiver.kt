@@ -228,14 +228,14 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 val prevSigKey = "last_today_sig_$queue"
                 val prevSig = prefs.getString(prevSigKey, null)
                 if (prevSig != null && prevSig != sigToday && !quietNow) {
-                    val speech = if (voiceEnabled) "Увага! Змінився графік відключень для підчерги $queue" else ""
+                    val voiceKey = if (voiceEnabled) "changed" else ""
                     sendPush(
                         ctx,
                         "Зміна по вашій підгрупі",
                         "Оновлено графік відключень для підчерги $queue$labelSuffix",
                         2000 + (queue.hashCode() and 0xFF),
                         "info",
-                        speech
+                        voiceKey
                     )
                 }
                 prefs.edit().putString(prevSigKey, sigToday).apply()
@@ -247,14 +247,14 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     if (prevTm != tmSig) {
                         prefs.edit().putString(prevTmKey, tmSig).apply()
                         if (!quietNow) {
-                            val speech = if (voiceEnabled) "Оприлюднено графік на завтра для підчерги $queue" else ""
+                            val voiceKey = if (voiceEnabled) "tomorrow" else ""
                             sendPush(
                                 ctx,
                                 "Додано графік на завтра",
                                 "Оприлюднено графік відключень на завтра для підчерги $queue$labelSuffix",
                                 2300 + (queue.hashCode() and 0xFF),
                                 "info",
-                                speech
+                                voiceKey
                             )
                         }
                     }
@@ -351,14 +351,14 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             val sentKey = "sent_warn_off_${todayKey}_${queue}_$nextIdx"
             if (!prefs.getBoolean(sentKey, false)) {
                 prefs.edit().putBoolean(sentKey, true).apply()
-                val speech = if (voiceEnabled) "Увага! За $minsLeft хвилин вимкнуть світло" else ""
+                val voiceKey = if (voiceEnabled) "off_$warnOffMins" else ""
                 sendPush(
                     ctx,
                     "Попередження про вимкнення",
                     "Підчерга $queue$labelSuffix: орієнтовне вимкнення о $timeStr (через ~$minsLeft хв)",
                     3000 + ((queue.hashCode() + nextIdx) and 0xFF),
                     "off",
-                    speech
+                    voiceKey
                 )
             }
         }
@@ -367,14 +367,14 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             val sentKey = "sent_warn_on_${todayKey}_${queue}_$nextIdx"
             if (!prefs.getBoolean(sentKey, false)) {
                 prefs.edit().putBoolean(sentKey, true).apply()
-                val speech = if (voiceEnabled) "За $minsLeft хвилин увімкнуть світло" else ""
+                val voiceKey = if (voiceEnabled) "on_$warnOnMins" else ""
                 sendPush(
                     ctx,
                     "Попередження про увімкнення",
                     "Підчерга $queue$labelSuffix: орієнтовне увімкнення о $timeStr (через ~$minsLeft хв)",
                     3300 + ((queue.hashCode() + nextIdx) and 0xFF),
                     "on",
-                    speech
+                    voiceKey
                 )
             }
         }
@@ -450,8 +450,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         val prevEmergKey = "last_work_emerg_$domId"
         val prevEmergSig = prefs.getString(prevEmergKey, "") ?: ""
         if (curEmergSig.isNotEmpty() && curEmergSig != prevEmergSig && !quietNow) {
-            val speech = if (voiceEnabled) "Увага! Зафіксовано аварійні роботи за вашою адресою" else ""
-            sendPush(ctx, "Зміна по АВАРІЙНИМ роботам", firstEmergMsg, 2600 + (domId and 0xFF), "off", speech)
+            val voiceKey = if (voiceEnabled) "emergency_work" else ""
+            sendPush(ctx, "Зміна по АВАРІЙНИМ роботам", firstEmergMsg, 2600 + (domId and 0xFF), "off", voiceKey)
         }
         prefs.edit().putString(prevEmergKey, curEmergSig).apply()
 
@@ -459,8 +459,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         val prevPlannedKey = "last_work_planned_$domId"
         val prevPlannedSig = prefs.getString(prevPlannedKey, "") ?: ""
         if (curPlannedSig.isNotEmpty() && curPlannedSig != prevPlannedSig && !quietNow) {
-            val speech = if (voiceEnabled) "Оновлено інформацію про заплановані роботи за адресою" else ""
-            sendPush(ctx, "Зміна по ЗАПЛАНОВАНИМ роботам", firstPlannedMsg, 2900 + (domId and 0xFF), "off", speech)
+            val voiceKey = if (voiceEnabled) "planned_work" else ""
+            sendPush(ctx, "Зміна по ЗАПЛАНОВАНИМ роботам", firstPlannedMsg, 2900 + (domId and 0xFF), "off", voiceKey)
         }
         prefs.edit().putString(prevPlannedKey, curPlannedSig).apply()
     }
@@ -585,7 +585,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         body: String,
         notifId: Int,
         kind: String = "info",
-        speechText: String = ""
+        voiceKey: String = ""
     ) {
         MainActivity.ensureNotificationChannels(ctx.applicationContext)
         val channelId = MainActivity.channelIdForKind(kind)
@@ -612,6 +612,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             .build()
 
         nm.notify(notifId, notification)
-        MainActivity.speakBackgroundText(ctx.applicationContext, speechText)
+        if (voiceKey.isNotBlank()) {
+            MainActivity.playVoiceClip(ctx.applicationContext, voiceKey, isForeground = false)
+        }
     }
 }
