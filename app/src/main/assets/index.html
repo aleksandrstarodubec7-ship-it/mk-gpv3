@@ -127,7 +127,6 @@
     button:hover:not(:disabled) { opacity: 0.92; }
     button:active:not(:disabled) { transform: scale(0.98); }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-primary { background: var(--accent); color: #0f172a; font-weight: 700; border: none; }
     .btn-success {
       background: #16a34a;
       color: #ffffff;
@@ -506,6 +505,18 @@
     .dot.p { background: #b91c1c; }
     .dot.r { background: var(--red); }
     .dot.y { background: var(--yellow); }
+    .tg-forecast-box {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-size: 0.84rem;
+      color: #e2e8f0;
+      white-space: pre-line;
+      display: none;
+    }
+    .tg-forecast-box.show { display: block; }
     .settings-panel { display: none; }
     .settings-panel.open { display: block; }
     .settings-grid { display: flex; flex-direction: column; gap: 10px; }
@@ -641,6 +652,7 @@
           <button class="btn-share-highlight" id="btnShareSchedule">📤 Поділитися графіком</button>
         </div>
         <div class="slots-grid" id="slotsGrid"></div>
+        <div class="tg-forecast-box" id="tgForecastBox"></div>
         <div class="legend">
           <span><i class="dot g"></i> Світло є</span>
           <span><i class="dot p"></i> Заплановане (темно-червоний)</span>
@@ -697,7 +709,7 @@
       <div class="settings-grid">
         <div class="toggle-row" id="rowModalTabEnabled">
           <div class="toggle-row-left">
-            <span class="toggle-label-main">Активність цієї вкладки (перевірка графіка та пуші)</span>
+            <span class="toggle-label-main">Активність цієї вкладки</span>
             <span class="toggle-state-pill on" id="pillModalTabEnabled">Увімкнено</span>
           </div>
           <label class="toggle-switch">
@@ -877,6 +889,7 @@
     let changelogEntries = loadChangelog();
     let selectedQueue = localStorage.getItem(STORAGE_KEYS.queue) || "4.1";
     let scheduleData = null;
+    let tgForecastData = null;
     let isOfflineMode = false;
     let changedSlotIndices = new Set();
     let activeDay = "today";
@@ -1080,6 +1093,69 @@
       if (window.AndroidBridge && typeof window.AndroidBridge.saveMonitorConfig === "function") {
         window.AndroidBridge.saveMonitorConfig(JSON.stringify(payload));
       }
+    }
+
+    function loadTelegramForecastFromBridge() {
+      if (!window.AndroidBridge || typeof window.AndroidBridge.getPreliminaryTelegramSchedule !== "function") {
+        tgForecastData = null;
+        return null;
+      }
+      try {
+        const raw = window.AndroidBridge.getPreliminaryTelegramSchedule();
+        if (!raw) {
+          tgForecastData = null;
+          return null;
+        }
+        const parsed = JSON.parse(raw);
+        let slotsArr = null;
+        if (parsed && parsed.slots) {
+          const sList = typeof parsed.slots === "string" ? JSON.parse(parsed.slots) : parsed.slots;
+          if (Array.isArray(sList) && sList.length === 48) {
+            slotsArr = sList.map(normalizeState);
+          }
+        }
+        if (!slotsArr && parsed && parsed.text) {
+          slotsArr = parseForecastTextForQueue(parsed.text, selectedQueue);
+        }
+        if (slotsArr) {
+          tgForecastData = {
+            title: parsed.title || "Попередній прогноз ГПВ (Telegram)",
+            text: parsed.text || "",
+            time: parsed.time || "",
+            slots: slotsArr
+          };
+          return tgForecastData;
+        }
+      } catch (_) {}
+      tgForecastData = null;
+      return null;
+    }
+
+    function parseForecastTextForQueue(text, q) {
+      const slots = Array(48).fill("green");
+      const escapedQ = String(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const reLine = new RegExp(`(?:^|[\\n\\r,;•|])\\s*(?:підчерга|черга)?\\s*${escapedQ}\\s*[–—:-]\\s*([^\\n\\r]+)`, "i");
+      const mLine = String(text || "").match(reLine);
+      if (!mLine) return slots;
+      const reInt = /(\d{1,2}):(\d{2})\s*[–—-]\s*(\d{1,2}):(\d{2})/g;
+      let match;
+      while ((match = reInt.exec(mLine[1])) !== null) {
+        const sh = Number(match[1]);
+        const sm = Number(match[2]);
+        const eh = Number(match[3]);
+        const em = Number(match[4]);
+        const startSlot = Math.min(48, Math.max(0, Math.floor((sh * 60 + sm) / 30)));
+        let endSlot = Math.min(48, Math.max(0, Math.floor((eh * 60 + em) / 30)));
+        if (eh === 0 && em === 0 && sh > 0) endSlot = 48;
+        if (endSlot <= startSlot) continue;
+        for (let i = startSlot; i < endSlot; i++) {
+          if (i >= 0 && i < 48) slots[i] = "planned";
+        }
+        if (startSlot >= 0 && startSlot < 48) slots[startSlot] = "yellow";
+        const lastIdx = endSlot - 1;
+        if (lastIdx >= 0 && lastIdx < 48) slots[lastIdx] = "yellow";
+      }
+      return slots;
     }
 
     function setSettingsViewMode(isSettingsOpen) {
@@ -1351,11 +1427,16 @@
       return null;
     }
 
-    function hasValidTomorrow(data) {
+    function hasValidOfficialTomorrow(data) {
       const tm = extractTomorrowBlock(data);
       if (!tm) return false;
       const qSlots = tm[selectedQueue] || Object.values(tm)[0];
       return Array.isArray(qSlots) && qSlots.length === 48;
+    }
+
+    function hasAnyTomorrowOption(data) {
+      if (hasValidOfficialTomorrow(data)) return true;
+      return Boolean(tgForecastData && Array.isArray(tgForecastData.slots) && tgForecastData.slots.length === 48);
     }
 
     function applyCachedScheduleFallback() {
@@ -1458,9 +1539,10 @@
 
     function detectScheduleChanges(prevSlots, nextSlots, schedId) {
       if (!Array.isArray(prevSlots) || !Array.isArray(nextSlots)) return;
+      const nowIdx = getCurrentSlotIndex();
       const newlyChanged = [];
       const diffSet = new Set();
-      for (let i = 0; i < 48; i++) {
+      for (let i = nowIdx; i < 48; i++) {
         if (normalizeState(prevSlots[i]) !== normalizeState(nextSlots[i])) {
           diffSet.add(i);
           newlyChanged.push(`${formatSlotTime(i)} (${stateHumanName(nextSlots[i])})`);
@@ -1468,7 +1550,7 @@
       }
       if (diffSet.size > 0) {
         changedSlotIndices = diffSet;
-        const sig = `gpv_change_${schedId || "today"}_${selectedQueue}_${nextSlots.join("")}`;
+        const sig = `gpv_change_${schedId || "today"}_${selectedQueue}_${nextSlots.slice(nowIdx).join("")}`;
         sendOnceNotification(
           sig,
           "Зміна по вашій підгрупі",
@@ -1538,16 +1620,51 @@
     }
 
     function getSlotsForDay(dayKey) {
-      if (!scheduleData) return Array(48).fill("green");
       if (dayKey === "tomorrow") {
-        const tm = extractTomorrowBlock(scheduleData);
-        if (!tm) return Array(48).fill("green");
-        const rawTm = tm[selectedQueue] || Object.values(tm)[0] || Array(48).fill("green");
-        return rawTm.map(normalizeState);
+        if (hasValidOfficialTomorrow(scheduleData)) {
+          const tm = extractTomorrowBlock(scheduleData);
+          const rawTm = tm[selectedQueue] || Object.values(tm)[0] || Array(48).fill("green");
+          return rawTm.map(normalizeState);
+        }
+        if (tgForecastData && Array.isArray(tgForecastData.slots) && tgForecastData.slots.length === 48) {
+          return tgForecastData.slots.map(normalizeState);
+        }
+        return Array(48).fill("green");
       }
-      if (!scheduleData.today) return Array(48).fill("green");
+      if (!scheduleData || !scheduleData.today) return Array(48).fill("green");
       const raw = scheduleData.today[selectedQueue] || Array(48).fill("green");
       return raw.map(normalizeState);
+    }
+
+    function updateTomorrowTabUi() {
+      const tabTomorrow = document.getElementById("tabTomorrow");
+      const tgBox = document.getElementById("tgForecastBox");
+
+      if (hasValidOfficialTomorrow(scheduleData)) {
+        tabTomorrow.disabled = false;
+        tabTomorrow.textContent = "Завтра";
+        tgBox.className = "tg-forecast-box";
+        tgBox.textContent = "";
+      } else if (tgForecastData && Array.isArray(tgForecastData.slots)) {
+        tabTomorrow.disabled = false;
+        tabTomorrow.textContent = "Завтра (прогноз TG)";
+        if (activeDay === "tomorrow") {
+          const stamp = tgForecastData.time ? ` • оновлено ${tgForecastData.time}` : "";
+          tgBox.textContent = `${tgForecastData.title}${stamp}\n\n${tgForecastData.text}`;
+          tgBox.className = "tg-forecast-box show";
+        } else {
+          tgBox.className = "tg-forecast-box";
+        }
+      } else {
+        tabTomorrow.disabled = true;
+        tabTomorrow.textContent = "Завтра (ще не оприлюднено)";
+        tgBox.className = "tg-forecast-box";
+        if (activeDay === "tomorrow") {
+          activeDay = "today";
+          document.getElementById("tabToday").classList.add("active");
+          tabTomorrow.classList.remove("active");
+        }
+      }
     }
 
     function updateStatusBannerOnly() {
@@ -1605,6 +1722,9 @@
 
     function renderSchedule() {
       updateHeaderBadge();
+      loadTelegramForecastFromBridge();
+      updateTomorrowTabUi();
+
       if (!scheduleData) {
         document.getElementById("statusMain").textContent = `Підчерга ${selectedQueue}: Немає зв'язку з мережею`;
         document.getElementById("statusSub").textContent = "Збережених даних для цієї черги ще немає. Підключіть інтернет для завантаження.";
@@ -1918,10 +2038,7 @@
         const byQueue = Object.assign({}, slotCache.byQueue || {}, { [selectedQueue]: nextSlots });
         saveJsonStorage(STORAGE_KEYS.schedule, { scheduleIds: [todayKey], byQueue });
 
-        const tabTomorrow = document.getElementById("tabTomorrow");
-        if (hasValidTomorrow(scheduleData)) {
-          tabTomorrow.disabled = false;
-          tabTomorrow.textContent = "Завтра";
+        if (hasValidOfficialTomorrow(scheduleData)) {
           const tomorrowSlots = getSlotsForDay("tomorrow");
           const tomorrowSig = `tomorrow_added_${tomorrowKey}_${selectedQueue}_${tomorrowSlots.join("")}`;
           sendOnceNotification(
@@ -1931,25 +2048,10 @@
             "info",
             "tomorrow"
           );
-        } else {
-          tabTomorrow.disabled = true;
-          tabTomorrow.textContent = "Завтра (ще не оприлюднено)";
-          activeDay = "today";
-          document.getElementById("tabToday").classList.add("active");
-          tabTomorrow.classList.remove("active");
         }
         renderSchedule();
       } catch (_) {
         applyCachedScheduleFallback();
-        const tabTomorrow = document.getElementById("tabTomorrow");
-        if (scheduleData && hasValidTomorrow(scheduleData)) {
-          tabTomorrow.disabled = false;
-          tabTomorrow.textContent = "Завтра";
-        } else {
-          tabTomorrow.disabled = true;
-          tabTomorrow.textContent = "Завтра (немає даних)";
-          activeDay = "today";
-        }
         renderSchedule();
       }
     }
@@ -2545,7 +2647,7 @@
         `off_${mins}`,
         30
       );
-      notifyStatus.textContent = `Запущено тест вимкнення (${mins} хв) через 30 сек — заблокуйте екран для перевірки.`;
+      notifyStatus.textContent = `Запущено тест вимкнення (${mins} хв) через 30 сек — можна закрити застосунок і заблокувати екран.`;
     };
 
     document.getElementById("btnTestNotifyOn").onclick = () => {
@@ -2558,7 +2660,7 @@
         `on_${mins}`,
         30
       );
-      notifyStatus.textContent = `Запущено тест увімкнення (${mins} хв) через 30 сек — заблокуйте екран для перевірки.`;
+      notifyStatus.textContent = `Запущено тест увімкнення (${mins} хв) через 30 сек — можна закрити застосунок і заблокувати екран.`;
     };
 
     document.getElementById("btnResetAll").onclick = () => {
@@ -2571,6 +2673,7 @@
       changedSlotIndices = new Set();
       selectedQueue = "4.1";
       scheduleData = null;
+      tgForecastData = null;
       isOfflineMode = false;
       syncConfigToAndroid();
       renderAddressTabsSection();
@@ -2588,7 +2691,8 @@
       renderSchedule();
     };
     document.getElementById("tabTomorrow").onclick = () => {
-      if (!scheduleData || !hasValidTomorrow(scheduleData)) return;
+      if (!scheduleData && !tgForecastData) return;
+      if (!hasAnyTomorrowOption(scheduleData)) return;
       activeDay = "tomorrow";
       document.getElementById("tabTomorrow").classList.add("active");
       document.getElementById("tabToday").classList.remove("active");
@@ -2824,6 +2928,7 @@
     }
 
     applyCachedScheduleFallback();
+    loadTelegramForecastFromBridge();
     syncConfigToAndroid();
     renderAddressTabsSection();
     renderQueueButtons();
