@@ -785,10 +785,6 @@
 
       <div class="card-top">
         <div class="card-title" style="margin-bottom: 0;">Загальні налаштування додатка</div>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <button class="btn-ghost" id="btnTestNotifyOff">🔔 Тест вимкнення (30с)</button>
-          <button class="btn-ghost" id="btnTestNotifyOn">🔔 Тест увімкнення (30с)</button>
-        </div>
       </div>
 
       <div class="settings-grid">
@@ -895,7 +891,6 @@
     let activeDay = "today";
     let queueIdToNameMap = {};
     let pendingAddressDraft = null;
-    let webTestTimer = null;
 
     const selFilii = document.getElementById("selFilii");
     const selNs = document.getElementById("selNs");
@@ -1284,7 +1279,7 @@
     }
 
     async function showSystemNotification(title, body, tag, kind = "info", voiceKey = "") {
-      if (isQuietTimeNow() && !String(tag || "").startsWith("test_")) return false;
+      if (isQuietTimeNow()) return false;
       const finalVoiceKey = settings.voiceEnabled ? voiceKey : "";
       if (window.AndroidBridge && typeof window.AndroidBridge.showNotificationWithVoice === "function") {
         window.AndroidBridge.showNotificationWithVoice(title, body, kind, finalVoiceKey);
@@ -1295,19 +1290,6 @@
         return true;
       }
       return false;
-    }
-
-    function scheduleDelayedVoiceTest(title, body, kind, voiceKey, delaySeconds = 30) {
-      const finalVoiceKey = settings.voiceEnabled ? voiceKey : "";
-      if (window.AndroidBridge && typeof window.AndroidBridge.scheduleTestNotification === "function") {
-        window.AndroidBridge.scheduleTestNotification(title, body, kind, finalVoiceKey, delaySeconds);
-        return true;
-      }
-      if (webTestTimer) clearTimeout(webTestTimer);
-      webTestTimer = setTimeout(() => {
-        showSystemNotification(title, body, "test_delayed_" + Date.now(), kind, finalVoiceKey);
-      }, delaySeconds * 1000);
-      return true;
     }
 
     function normalizeState(st) {
@@ -2635,32 +2617,6 @@
       changelogEntries = [];
       saveJsonStorage(STORAGE_KEYS.changelog, changelogEntries);
       renderChangelog();
-    };
-
-    document.getElementById("btnTestNotifyOff").onclick = () => {
-      const curAddr = getCurrentAddressTab();
-      const mins = curAddr ? (Number(curAddr.warnOffMins) || 15) : 15;
-      scheduleDelayedVoiceTest(
-        "Попередження про вимкнення",
-        `Тест для підчерги ${selectedQueue}: орієнтовне вимкнення через ${mins} хв`,
-        "off",
-        `off_${mins}`,
-        30
-      );
-      notifyStatus.textContent = `Запущено тест вимкнення (${mins} хв) через 30 сек — можна закрити застосунок і заблокувати екран.`;
-    };
-
-    document.getElementById("btnTestNotifyOn").onclick = () => {
-      const curAddr = getCurrentAddressTab();
-      const mins = curAddr ? (Number(curAddr.warnOnMins) || 15) : 15;
-      scheduleDelayedVoiceTest(
-        "Попередження про увімкнення",
-        `Тест для підчерги ${selectedQueue}: орієнтовне увімкнення через ${mins} хв`,
-        "on",
-        `on_${mins}`,
-        30
-      );
-      notifyStatus.textContent = `Запущено тест увімкнення (${mins} хв) через 30 сек — можна закрити застосунок і заблокувати екран.`;
     };
 
     document.getElementById("btnResetAll").onclick = () => {
