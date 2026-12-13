@@ -30,13 +30,18 @@
         </activity>
 
         <service
-            android:name=".MonitorForegroundService"
+            android:name=".BgMonitorService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
         <receiver
             android:name=".MinuteCheckReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
+            android:name=".BootReceiver"
             android:enabled="true"
             android:exported="false">
             <intent-filter>
