@@ -69,15 +69,18 @@ class MinuteCheckReceiver : BroadcastReceiver() {
 
     private data class AddressRule(
         val id: String,
-        val label: String,
+        val tabName: String,
         val branchId: Int,
         val domId: Int,
         val gpv: String,
-        val deliveryMode: String,
+        val tabEnabled: Boolean,
+        val useInterval: Boolean,
         val intervalStart: String,
         val intervalEnd: String,
-        val notifyOff: Boolean,
-        val notifyOn: Boolean,
+        val warnOffEnabled: Boolean,
+        val warnOffMins: Int,
+        val warnOnEnabled: Boolean,
+        val warnOnMins: Int,
         val notifyWorks: Boolean
     )
 
@@ -90,20 +93,25 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 val domId = obj.optString("domId", "").toIntOrNull() ?: 0
                 val branchId = obj.optString("branchId", "").toIntOrNull() ?: 0
                 val gpv = obj.optString("gpv", "").trim()
-                val label = obj.optString("label", "").trim().ifEmpty { "Адреса ${i + 1}" }
+                val tabName = obj.optString("tabName", "").trim()
+                    .ifEmpty { obj.optString("label", "").trim() }
+                    .ifEmpty { "Адреса ${i + 1}" }
                 val id = obj.optString("id", "").ifEmpty { "${domId}_${gpv}_$i" }
                 result.add(
                     AddressRule(
                         id = id,
-                        label = label,
+                        tabName = tabName,
                         branchId = branchId,
                         domId = domId,
                         gpv = gpv,
-                        deliveryMode = obj.optString("deliveryMode", "all"),
+                        tabEnabled = obj.optBoolean("tabEnabled", true),
+                        useInterval = obj.optBoolean("useInterval", false),
                         intervalStart = obj.optString("intervalStart", "08:30"),
                         intervalEnd = obj.optString("intervalEnd", "17:30"),
-                        notifyOff = obj.optBoolean("notifyOff", true),
-                        notifyOn = obj.optBoolean("notifyOn", true),
+                        warnOffEnabled = obj.optBoolean("warnOffEnabled", true),
+                        warnOffMins = obj.optInt("warnOffMins", 15).coerceAtLeast(1),
+                        warnOnEnabled = obj.optBoolean("warnOnEnabled", true),
+                        warnOnMins = obj.optInt("warnOnMins", 15).coerceAtLeast(1),
                         notifyWorks = obj.optBoolean("notifyWorks", true)
                     )
                 )
@@ -113,13 +121,13 @@ class MinuteCheckReceiver : BroadcastReceiver() {
     }
 
     private fun isAddressActiveNow(rule: AddressRule, kind: String): Boolean {
-        if (rule.deliveryMode == "off") return false
-        if (rule.deliveryMode == "interval" && !isWithinTimeRange(rule.intervalStart, rule.intervalEnd)) {
+        if (!rule.tabEnabled) return false
+        if (rule.useInterval && !isWithinTimeRange(rule.intervalStart, rule.intervalEnd)) {
             return false
         }
         return when (kind) {
-            "off" -> rule.notifyOff
-            "on" -> rule.notifyOn
+            "off" -> rule.warnOffEnabled
+            "on" -> rule.warnOnEnabled
             "works" -> rule.notifyWorks
             else -> true
         }
@@ -138,16 +146,15 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         val activeQueues = LinkedHashMap<String, String>()
         if (addresses.isNotEmpty()) {
             for (addr in addresses) {
-                if (addr.gpv.isNotEmpty() && addr.deliveryMode != "off") {
-                    if (addr.deliveryMode != "interval" || isWithinTimeRange(addr.intervalStart, addr.intervalEnd)) {
-                        activeQueues.putIfAbsent(addr.gpv, addr.label)
-                    }
+                if (addr.gpv.isNotEmpty() && isAddressActiveNow(addr, "all")) {
+                    activeQueues.putIfAbsent(addr.gpv, addr.tabName)
                 }
             }
-        }
-        if (activeQueues.isEmpty()) {
+        } else {
             activeQueues[fallbackQueue] = ""
         }
+
+        if (activeQueues.isEmpty()) return
 
         val queuesText = fetchText("$OFF_BASE/api/outage-queue/by-type/3?_=${System.currentTimeMillis()}")
         val seriesText = fetchText("$OFF_BASE/api/schedule/time-series?_=${System.currentTimeMillis()}")
@@ -259,7 +266,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 if (addr.domId <= 0 || checkedDoms.contains(addr.domId)) continue
                 if (!isAddressActiveNow(addr, "works")) continue
                 checkedDoms.add(addr.domId)
-                checkWorksForHouse(ctx, prefs, addr.domId, addr.branchId, addr.label, quietNow)
+                checkWorksForHouse(ctx, prefs, addr.domId, addr.branchId, addr.tabName, quietNow)
             }
         } else {
             val domId = cfg.optString("domId", "").toIntOrNull() ?: 0
@@ -281,14 +288,26 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         todayKey: String,
         addresses: List<AddressRule>
     ) {
-        val warnOffEnabled = cfg.optBoolean("warnOffEnabled", true)
-        val warnOffMins = cfg.optInt("warnOffMins", 15).coerceAtLeast(1)
-        val warnOnEnabled = cfg.optBoolean("warnOnEnabled", true)
-        val warnOnMins = cfg.optInt("warnOnMins", 15).coerceAtLeast(1)
-
         val matchingAddrs = addresses.filter { it.gpv == queue }
-        val allowOffByAddr = if (matchingAddrs.isEmpty()) true else matchingAddrs.any { isAddressActiveNow(it, "off") }
-        val allowOnByAddr = if (matchingAddrs.isEmpty()) true else matchingAddrs.any { isAddressActiveNow(it, "on") }
+
+        val warnOffEnabled: Boolean
+        val warnOffMins: Int
+        val warnOnEnabled: Boolean
+        val warnOnMins: Int
+
+        if (matchingAddrs.isNotEmpty()) {
+            val offRules = matchingAddrs.filter { isAddressActiveNow(it, "off") }
+            val onRules = matchingAddrs.filter { isAddressActiveNow(it, "on") }
+            warnOffEnabled = offRules.isNotEmpty()
+            warnOffMins = offRules.maxOfOrNull { it.warnOffMins } ?: 15
+            warnOnEnabled = onRules.isNotEmpty()
+            warnOnMins = onRules.maxOfOrNull { it.warnOnMins } ?: 15
+        } else {
+            warnOffEnabled = cfg.optBoolean("warnOffEnabled", true)
+            warnOffMins = cfg.optInt("warnOffMins", 15).coerceAtLeast(1)
+            warnOnEnabled = cfg.optBoolean("warnOnEnabled", true)
+            warnOnMins = cfg.optInt("warnOnMins", 15).coerceAtLeast(1)
+        }
 
         val nowCal = Calendar.getInstance()
         val nowIdx = (nowCal.get(Calendar.HOUR_OF_DAY) * 2 + (if (nowCal.get(Calendar.MINUTE) >= 30) 1 else 0)).coerceIn(0, 47)
@@ -321,7 +340,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         val minsLeft = ceil(diffMs / 60_000.0).toInt()
         val timeStr = String.format(Locale.US, "%02d:%02d", nextHour % 24, nextMin)
 
-        if (nextIsOff && warnOffEnabled && allowOffByAddr && minsLeft <= warnOffMins) {
+        if (nextIsOff && warnOffEnabled && minsLeft <= warnOffMins) {
             val sentKey = "sent_warn_off_${todayKey}_${queue}_$nextIdx"
             if (!prefs.getBoolean(sentKey, false)) {
                 prefs.edit().putBoolean(sentKey, true).apply()
@@ -334,7 +353,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             }
         }
 
-        if (nextIsOn && warnOnEnabled && allowOnByAddr && minsLeft <= warnOnMins) {
+        if (nextIsOn && warnOnEnabled && minsLeft <= warnOnMins) {
             val sentKey = "sent_warn_on_${todayKey}_${queue}_$nextIdx"
             if (!prefs.getBoolean(sentKey, false)) {
                 prefs.edit().putBoolean(sentKey, true).apply()
