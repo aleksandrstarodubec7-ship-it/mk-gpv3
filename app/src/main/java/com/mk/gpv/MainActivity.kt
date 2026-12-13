@@ -39,13 +39,13 @@ import kotlin.math.sin
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
-    private var fgMediaPlayer: MediaPlayer? = null
 
     companion object {
         const val CHANNEL_OFF = "gpv_off_v7"
         const val CHANNEL_ON = "gpv_on_v7"
         const val CHANNEL_INFO = "gpv_info_v7"
 
+        private var fgMediaPlayer: MediaPlayer? = null
         private var bgMediaPlayer: MediaPlayer? = null
 
         fun channelIdForKind(kind: String): String = when (kind) {
