@@ -16,15 +16,12 @@
       --accent: #38bdf8;
       --green: #22c55e;
       --green-bg: rgba(34, 197, 94, 0.18);
-      /* Темно-червоний: заплановане відключення (OFF) */
       --planned: #991b1b;
       --planned-bg: rgba(153, 27, 27, 0.58);
       --planned-border: rgba(220, 38, 38, 0.65);
-      /* Яскраво-червоний: актуальне відключення (SURE_OFF) */
       --red: #ff2b20;
       --red-bg: rgba(255, 43, 32, 0.92);
       --red-border: #ff8a84;
-      /* Жовтий: можливе відключення / підключення */
       --yellow: #eab308;
       --yellow-bg: rgba(234, 179, 8, 0.26);
     }
@@ -111,12 +108,26 @@
       background: #16a34a;
       color: #ffffff;
       border: 1px solid #4ade80;
-      font-size: 0.85rem;
-      height: 36px;
-      padding: 0 14px;
-      font-weight: 700;
+      font-size: 0.92rem;
+      height: 42px;
+      padding: 0 20px;
+      font-weight: 800;
     }
     .btn-ghost { background: var(--card-2); color: var(--text); font-size: 0.84rem; height: 34px; padding: 0 11px; }
+    .btn-win-close {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border-radius: 10px;
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      font-size: 1.05rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
     .btn-share-highlight {
       background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
       color: #ffffff;
@@ -132,8 +143,8 @@
       color: #fca5a5;
       border: 1px solid rgba(239, 68, 68, 0.35);
       font-size: 0.8rem;
-      height: 32px;
-      padding: 0 10px;
+      height: 34px;
+      padding: 0 12px;
     }
 
     .detected-queue-box {
@@ -154,7 +165,6 @@
       color: #fde047;
     }
 
-    /* Зелено-червоні тумблери */
     .toggle-switch {
       position: relative;
       display: inline-flex;
@@ -243,8 +253,7 @@
       font-weight: 700;
     }
 
-    /* Вкладки адрес */
-    .addr-tabs-bar {
+    .browser-tabs-bar {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
@@ -271,6 +280,20 @@
     .addr-tab-btn.disabled-tab {
       opacity: 0.55;
     }
+    .addr-tab-plus {
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border-radius: 10px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: var(--accent);
+      font-size: 1.25rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
     .tab-status-dot {
       width: 9px;
       height: 9px;
@@ -280,32 +303,27 @@
     .tab-status-dot.on { background: #22c55e; }
     .tab-status-dot.off { background: #ef4444; }
 
-    .addr-tab-panel {
-      margin-top: 12px;
-      padding: 14px;
-      border-radius: 14px;
+    .active-addr-bar {
+      margin-top: 10px;
+      padding: 10px 14px;
+      border-radius: 12px;
       background: rgba(15, 23, 42, 0.45);
       border: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .addr-tab-header {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
     .addr-tab-meta {
       font-size: 0.84rem;
       color: var(--muted);
     }
-    .queue-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+    .queue-tags { display: flex; flex-wrap: wrap; gap: 6px; }
     .q-tag {
-      padding: 4px 10px;
+      padding: 3px 9px;
       border-radius: 8px;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       font-weight: 700;
       background: rgba(56, 189, 248, 0.16);
       color: var(--accent);
@@ -316,7 +334,7 @@
       gap: 10px;
       padding: 12px;
       border-radius: 12px;
-      background: rgba(30, 41, 59, 0.75);
+      background: rgba(15, 23, 42, 0.45);
       border: 1px solid var(--border);
     }
     .sub-settings-box.muted-disabled {
@@ -486,7 +504,7 @@
     .dot.y { background: var(--yellow); }
     .settings-panel { display: none; }
     .settings-panel.open { display: block; }
-    .settings-grid { display: flex; flex-direction: column; gap: 12px; }
+    .settings-grid { display: flex; flex-direction: column; gap: 10px; }
     .log-list {
       display: flex;
       flex-direction: column;
@@ -584,18 +602,14 @@
     </div>
 
     <div class="card" id="addressTabsCard" style="display: none;">
-      <div class="card-top" style="margin-bottom: 10px;">
-        <div class="card-title">📍 Мої адреси</div>
-        <button class="btn-ghost" id="btnAddNewAddressTab">+ Додати адресу</button>
-      </div>
-      <div class="addr-tabs-bar" id="addrTabsBar"></div>
-      <div id="activeAddrTabPanel"></div>
+      <div class="browser-tabs-bar" id="addrTabsBar"></div>
+      <div class="active-addr-bar" id="activeAddrSummaryBar"></div>
     </div>
 
     <div class="card settings-panel" id="settingsPanel">
       <div class="card-top">
-        <div class="card-title">Додати адресу або переглянути іншу підчергу</div>
-        <button class="btn-danger" id="btnResetAll">Скинути дані</button>
+        <div class="card-title" id="settingsModalTitle">⚙ Налаштування адреси та сповіщень</div>
+        <button class="btn-win-close" id="btnCloseSettingsNoSave" title="Закрити без збереження">✕</button>
       </div>
 
       <div class="addr-grid">
@@ -622,22 +636,89 @@
       </div>
 
       <div class="detected-queue-box" id="detectedQueueBox"></div>
+      <div id="addrStatus" style="margin-top: 6px; font-size: 0.85rem; color: var(--muted);"></div>
 
-      <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
-        <button class="btn-primary" id="btnFindQueue" disabled>Зберегти адресу</button>
-        <span id="addrStatus" style="font-size: 0.85rem; color: var(--muted);"></span>
+      <hr class="section-divider" />
+
+      <div class="settings-grid">
+        <div class="toggle-row" id="rowModalTabEnabled">
+          <div class="toggle-row-left">
+            <span class="toggle-label-main">Статус цієї вкладки (відстеження та пуші)</span>
+            <span class="toggle-state-pill on" id="pillModalTabEnabled">Увімкнено</span>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="optModalTabEnabled" checked />
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="sub-settings-box" id="boxModalTabRules">
+          <div class="sub-settings-title">🔔 Сповіщення для цієї адреси</div>
+
+          <div class="toggle-row">
+            <div class="toggle-row-left">
+              <span class="toggle-label-main">За часовим інтервалом</span>
+              <div class="interval-inputs">
+                <span>з</span>
+                <input type="time" id="inpModalIntervalStart" value="08:30" disabled />
+                <span>до</span>
+                <input type="time" id="inpModalIntervalEnd" value="17:30" disabled />
+              </div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="optModalUseInterval" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="toggle-row">
+            <div class="toggle-row-left">
+              <span class="toggle-label-main">Попереджати про вимкнення за</span>
+              <select class="inline-select" id="selModalWarnOffMins">
+                <option value="10">10 хв</option>
+                <option value="15" selected>15 хв</option>
+                <option value="30">30 хв</option>
+                <option value="60">60 хв</option>
+              </select>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="optModalWarnOff" checked />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="toggle-row">
+            <div class="toggle-row-left">
+              <span class="toggle-label-main">Попереджати про увімкнення за</span>
+              <select class="inline-select" id="selModalWarnOnMins">
+                <option value="10">10 хв</option>
+                <option value="15" selected>15 хв</option>
+                <option value="30">30 хв</option>
+                <option value="60">60 хв</option>
+              </select>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="optModalWarnOn" checked />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="toggle-row">
+            <div class="toggle-row-left">
+              <span class="toggle-label-main">Аварійні та планові роботи за адресою</span>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="optModalNotifyWorks" checked />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
       </div>
 
       <hr class="section-divider" />
 
-      <div class="card-title" style="margin-bottom: 4px;">Швидкий перегляд графіка іншої підчерги (без збереження в адресу)</div>
-      <div style="font-size: 0.8rem; color: var(--muted); margin-bottom: 10px;">Натисніть, щоб просто подивитися графік. Ваші збережені адреси залишаються зі своїми офіційними підчергами.</div>
-      <div class="queues-bar" id="queuesBar"></div>
-
-      <hr class="section-divider" />
-
       <div class="card-top">
-        <div class="card-title" style="margin-bottom: 0;">Загальні параметри роботи</div>
+        <div class="card-title" style="margin-bottom: 0;">Загальні налаштування додатка</div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
           <button class="btn-ghost" id="btnTestNotifyOff">🔔 Тест вимкнення</button>
           <button class="btn-ghost" id="btnTestNotifyOn">🔔 Тест увімкнення</button>
@@ -657,7 +738,7 @@
 
         <div class="toggle-row">
           <div class="toggle-row-left">
-            <span class="toggle-label-main">🗣 Голосові підказки українською («За ... хв вимкнуть/увімкнуть світло»)</span>
+            <span class="toggle-label-main">🗣 Голосові підказки («За ... хв вимкнуть/увімкнуть світло»)</span>
           </div>
           <label class="toggle-switch">
             <input type="checkbox" id="optVoiceEnabled" checked />
@@ -682,6 +763,22 @@
         </div>
       </div>
       <div id="notifyStatus" style="margin-top: 8px; font-size: 0.82rem; color: var(--muted);"></div>
+
+      <hr class="section-divider" />
+
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn-danger" id="btnDeleteEditedTab" style="display: none;">Видалити вкладку</button>
+          <button class="btn-danger" id="btnResetAll">Скинути все</button>
+        </div>
+        <button class="btn-success" id="btnSaveSettingsModal">💾 Зберегти</button>
+      </div>
+
+      <hr class="section-divider" />
+
+      <div class="card-title" style="margin-bottom: 4px;">Швидкий перегляд графіка іншої підчерги (без збереження)</div>
+      <div style="font-size: 0.8rem; color: var(--muted); margin-bottom: 10px;">Натисніть, щоб подивитися графік іншої черги. Ваші збережені вкладки не змінюються.</div>
+      <div class="queues-bar" id="queuesBar"></div>
     </div>
 
     <div class="card">
@@ -767,24 +864,23 @@
     let settings = loadSettings();
     let savedAddresses = loadSavedAddresses();
     let activeAddressId = localStorage.getItem(STORAGE_KEYS.activeAddrId) || (savedAddresses[0] ? savedAddresses[0].id : "");
-    let expandedAddrSettingsId = "";
+    let modalMode = "new";
+    let editingAddressId = "";
     let sentNotifs = loadSentNotifs();
     let changelogEntries = loadChangelog();
     let selectedQueue = localStorage.getItem(STORAGE_KEYS.queue) || "4.1";
-    let hasUserConfirmedChoice = localStorage.getItem(STORAGE_KEYS.userConfirmedChoice) === "1";
     let scheduleData = null;
     let isOfflineMode = false;
     let changedSlotIndices = new Set();
     let activeDay = "today";
     let queueIdToNameMap = {};
-    let pendingDetectedQueues = null;
+    let pendingAddressDraft = null;
 
     const selFilii = document.getElementById("selFilii");
     const selNs = document.getElementById("selNs");
     const selStreet = document.getElementById("selStreet");
     const selDom = document.getElementById("selDom");
     const inpAddrLabel = document.getElementById("inpAddrLabel");
-    const btnFindQueue = document.getElementById("btnFindQueue");
     const addrStatus = document.getElementById("addrStatus");
     const detectedQueueBox = document.getElementById("detectedQueueBox");
     const notifyStatus = document.getElementById("notifyStatus");
@@ -823,7 +919,7 @@
     }
 
     function normalizeAddressProfile(raw, idx) {
-      const tabName = String(raw.tabName || raw.customTag || "").trim() || `Адреса ${idx + 1}`;
+      const tabName = String(raw.tabName || raw.customTag || "").trim() || (idx === 0 ? "Дім" : `Адреса ${idx + 1}`);
       return Object.assign(
         {
           id: raw.id || raw.domId || `addr_${idx}_${Date.now()}`,
@@ -957,12 +1053,6 @@
       return isWithinTimeRange(settings.quietStart || "22:00", settings.quietEnd || "08:00", new Date());
     }
 
-    function markUserChoiceSaved() {
-      hasUserConfirmedChoice = true;
-      localStorage.setItem(STORAGE_KEYS.userConfirmedChoice, "1");
-      syncConfigToAndroid();
-    }
-
     function syncConfigToAndroid() {
       const curAddr = getCurrentAddressTab();
       const payload = {
@@ -989,15 +1079,117 @@
       }
     }
 
-    function closeSettingsAndGoHome() {
-      document.getElementById("settingsPanel").classList.remove("open");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      syncConfigToAndroid();
-      loadSchedule();
-      loadWorks();
+    function openSettingsModal(mode) {
+      const panel = document.getElementById("settingsPanel");
+      const titleEl = document.getElementById("settingsModalTitle");
+      const btnCloseX = document.getElementById("btnCloseSettingsNoSave");
+      const btnDeleteTab = document.getElementById("btnDeleteEditedTab");
+
+      modalMode = mode;
+      pendingAddressDraft = null;
+      addrStatus.textContent = "";
+      notifyStatus.textContent = "";
+
+      btnCloseX.style.display = savedAddresses.length > 0 ? "inline-flex" : "none";
+
+      document.getElementById("optAutoRefresh").checked = Boolean(settings.autoRefresh);
+      document.getElementById("optVoiceEnabled").checked = settings.voiceEnabled !== false;
+      document.getElementById("optQuietEnabled").checked = Boolean(settings.quietEnabled);
+      document.getElementById("inpQuietStart").value = settings.quietStart || "22:00";
+      document.getElementById("inpQuietEnd").value = settings.quietEnd || "08:00";
+      document.getElementById("inpQuietStart").disabled = !settings.quietEnabled;
+      document.getElementById("inpQuietEnd").disabled = !settings.quietEnabled;
+
+      selFilii.value = "";
+      selNs.innerHTML = `<option value="">Спочатку оберіть дільницю</option>`;
+      selNs.disabled = true;
+      selStreet.innerHTML = `<option value="">Спочатку оберіть населений пункт</option>`;
+      selStreet.disabled = true;
+      selDom.innerHTML = `<option value="">Спочатку оберіть вулицю</option>`;
+      selDom.disabled = true;
+
+      if (mode === "edit" && savedAddresses.length > 0) {
+        const cur = getCurrentAddressTab();
+        editingAddressId = cur.id;
+        titleEl.textContent = `⚙ Налаштування вкладки «${cur.tabName}»`;
+        btnDeleteTab.style.display = "inline-block";
+
+        inpAddrLabel.value = cur.tabName;
+        if (cur.gpv) {
+          const extra = [cur.sgav ? `СГАВ: ${cur.sgav}` : "", cur.gav ? `ГАВ: ${cur.gav}` : ""].filter(Boolean).join(" • ");
+          detectedQueueBox.textContent = `Поточна адреса: ${cur.label} • Підчерга ГПВ: ${cur.gpv}${extra ? ` (${extra})` : ""}`;
+          detectedQueueBox.className = "detected-queue-box show";
+        } else {
+          detectedQueueBox.className = "detected-queue-box";
+        }
+
+        document.getElementById("optModalTabEnabled").checked = cur.tabEnabled !== false;
+        document.getElementById("optModalUseInterval").checked = Boolean(cur.useInterval);
+        document.getElementById("inpModalIntervalStart").value = cur.intervalStart || "08:30";
+        document.getElementById("inpModalIntervalEnd").value = cur.intervalEnd || "17:30";
+        document.getElementById("optModalWarnOff").checked = cur.warnOffEnabled !== false;
+        document.getElementById("selModalWarnOffMins").value = String(cur.warnOffMins || 15);
+        document.getElementById("optModalWarnOn").checked = cur.warnOnEnabled !== false;
+        document.getElementById("selModalWarnOnMins").value = String(cur.warnOnMins || 15);
+        document.getElementById("optModalNotifyWorks").checked = cur.notifyWorks !== false;
+      } else {
+        modalMode = "new";
+        editingAddressId = "";
+        const nextNum = savedAddresses.length + 1;
+        titleEl.textContent = nextNum === 1 ? "📍 Налаштування першої адреси" : `➕ Нова вкладка (Адреса ${nextNum})`;
+        btnDeleteTab.style.display = "none";
+
+        inpAddrLabel.value = nextNum === 1 ? "Дім" : `Адреса ${nextNum}`;
+        detectedQueueBox.className = "detected-queue-box";
+
+        document.getElementById("optModalTabEnabled").checked = true;
+        document.getElementById("optModalUseInterval").checked = false;
+        document.getElementById("inpModalIntervalStart").value = "08:30";
+        document.getElementById("inpModalIntervalEnd").value = "17:30";
+        document.getElementById("optModalWarnOff").checked = true;
+        document.getElementById("selModalWarnOffMins").value = "15";
+        document.getElementById("optModalWarnOn").checked = true;
+        document.getElementById("selModalWarnOnMins").value = "15";
+        document.getElementById("optModalNotifyWorks").checked = true;
+      }
+
+      refreshModalControlsState();
+      panel.classList.add("open");
+      panel.scrollIntoView({ behavior: "smooth" });
     }
 
-    async function showSystemNotification(title, body, tag, kind = "all", speechText = "") {
+    function refreshModalControlsState() {
+      const tabEnabled = document.getElementById("optModalTabEnabled").checked;
+      const pill = document.getElementById("pillModalTabEnabled");
+      pill.textContent = tabEnabled ? "Увімкнено" : "Вимкнено";
+      pill.className = `toggle-state-pill ${tabEnabled ? "on" : "off"}`;
+
+      const box = document.getElementById("boxModalTabRules");
+      if (tabEnabled) {
+        box.classList.remove("muted-disabled");
+      } else {
+        box.classList.add("muted-disabled");
+      }
+
+      const useInt = document.getElementById("optModalUseInterval").checked;
+      document.getElementById("inpModalIntervalStart").disabled = !useInt;
+      document.getElementById("inpModalIntervalEnd").disabled = !useInt;
+
+      document.getElementById("selModalWarnOffMins").disabled = !document.getElementById("optModalWarnOff").checked;
+      document.getElementById("selModalWarnOnMins").disabled = !document.getElementById("optModalWarnOn").checked;
+
+      const quietEn = document.getElementById("optQuietEnabled").checked;
+      document.getElementById("inpQuietStart").disabled = !quietEn;
+      document.getElementById("inpQuietEnd").disabled = !quietEn;
+    }
+
+    function closeSettingsWithoutSaving() {
+      if (savedAddresses.length === 0) return;
+      document.getElementById("settingsPanel").classList.remove("open");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    async function showSystemNotification(title, body, tag, kind = "info", speechText = "") {
       if (isQuietTimeNow() && !String(tag || "").startsWith("test_")) return false;
       const finalSpeech = settings.voiceEnabled ? speechText : "";
       if (window.AndroidBridge && typeof window.AndroidBridge.showNotificationWithVoice === "function") {
@@ -1156,19 +1348,10 @@
       return false;
     }
 
-    function createSwitchHtml(idAttr, checked) {
-      return `
-        <label class="toggle-switch">
-          <input type="checkbox" id="${idAttr}" ${checked ? "checked" : ""} />
-          <span class="toggle-slider"></span>
-        </label>
-      `;
-    }
-
     function renderAddressTabsSection() {
       const card = document.getElementById("addressTabsCard");
       const tabsBar = document.getElementById("addrTabsBar");
-      const panelEl = document.getElementById("activeAddrTabPanel");
+      const summaryBar = document.getElementById("activeAddrSummaryBar");
 
       if (!savedAddresses.length) {
         card.style.display = "none";
@@ -1184,19 +1367,18 @@
         const btn = document.createElement("button");
         const isActive = item.id === curTab.id;
         btn.className = `addr-tab-btn${isActive ? " active" : ""}${!item.tabEnabled ? " disabled-tab" : ""}`;
-        const labelText = item.tabName || `Адреса ${idx + 1}`;
+        const labelText = item.tabName || (idx === 0 ? "Дім" : `Адреса ${idx + 1}`);
         const qSuffix = item.gpv ? ` (${item.gpv})` : "";
         btn.innerHTML = `<span class="tab-status-dot ${item.tabEnabled ? "on" : "off"}"></span>${labelText}${qSuffix}`;
         btn.onclick = () => {
           activeAddressId = item.id;
           localStorage.setItem(STORAGE_KEYS.activeAddrId, activeAddressId);
-          expandedAddrSettingsId = "";
           if (item.gpv) {
             selectedQueue = item.gpv;
             localStorage.setItem(STORAGE_KEYS.queue, item.gpv);
             changedSlotIndices = new Set();
           }
-          markUserChoiceSaved();
+          syncConfigToAndroid();
           renderQueueButtons();
           renderAddressTabsSection();
           loadSchedule();
@@ -1205,169 +1387,27 @@
         tabsBar.appendChild(btn);
       });
 
-      const curIdx = savedAddresses.findIndex((a) => a.id === curTab.id);
-      const isExpanded = expandedAddrSettingsId === curTab.id;
+      if (savedAddresses.length < 8) {
+        const plusBtn = document.createElement("button");
+        plusBtn.className = "addr-tab-plus";
+        plusBtn.title = "Додати нову адресу";
+        plusBtn.textContent = "+";
+        plusBtn.onclick = () => openSettingsModal("new");
+        tabsBar.appendChild(plusBtn);
+      }
+
       const qBadges = [];
       if (curTab.gpv) qBadges.push(`<span class="q-tag">Підчерга ГПВ: ${curTab.gpv}</span>`);
       if (curTab.sgav) qBadges.push(`<span class="q-tag">СГАВ: ${curTab.sgav}</span>`);
       if (curTab.gav) qBadges.push(`<span class="q-tag">ГАВ: ${curTab.gav}</span>`);
 
-      const settingsBodyHtml = isExpanded
-        ? `
-          <div class="toggle-row">
-            <div class="toggle-row-left">
-              <span class="toggle-label-main">Статус вкладки «${curTab.tabName}»</span>
-              <span class="toggle-state-pill ${curTab.tabEnabled ? "on" : "off"}">${curTab.tabEnabled ? "Увімкнено" : "Вимкнено"}</span>
-            </div>
-            ${createSwitchHtml("swTabEnabled", curTab.tabEnabled)}
-          </div>
-
-          <div class="sub-settings-box ${curTab.tabEnabled ? "" : "muted-disabled"}">
-            <div class="sub-settings-title">🔔 Налаштування сповіщень для цієї підчерги (${curTab.gpv || selectedQueue})</div>
-
-            <div class="toggle-row">
-              <div class="toggle-row-left">
-                <span class="toggle-label-main">За часовим інтервалом</span>
-                <div class="interval-inputs">
-                  <span>з</span>
-                  <input type="time" id="inpTabIntervalStart" value="${curTab.intervalStart || "08:30"}" ${curTab.useInterval ? "" : "disabled"} />
-                  <span>до</span>
-                  <input type="time" id="inpTabIntervalEnd" value="${curTab.intervalEnd || "17:30"}" ${curTab.useInterval ? "" : "disabled"} />
-                </div>
-              </div>
-              ${createSwitchHtml("swTabInterval", curTab.useInterval)}
-            </div>
-
-            <div class="toggle-row">
-              <div class="toggle-row-left">
-                <span class="toggle-label-main">Попереджати про вимкнення за</span>
-                <select class="inline-select" id="selTabWarnOffMins" ${curTab.warnOffEnabled ? "" : "disabled"}>
-                  <option value="10" ${Number(curTab.warnOffMins) === 10 ? "selected" : ""}>10 хв</option>
-                  <option value="15" ${Number(curTab.warnOffMins) === 15 ? "selected" : ""}>15 хв</option>
-                  <option value="30" ${Number(curTab.warnOffMins) === 30 ? "selected" : ""}>30 хв</option>
-                  <option value="60" ${Number(curTab.warnOffMins) === 60 ? "selected" : ""}>60 хв</option>
-                </select>
-              </div>
-              ${createSwitchHtml("swTabWarnOff", curTab.warnOffEnabled)}
-            </div>
-
-            <div class="toggle-row">
-              <div class="toggle-row-left">
-                <span class="toggle-label-main">Попереджати про увімкнення за</span>
-                <select class="inline-select" id="selTabWarnOnMins" ${curTab.warnOnEnabled ? "" : "disabled"}>
-                  <option value="10" ${Number(curTab.warnOnMins) === 10 ? "selected" : ""}>10 хв</option>
-                  <option value="15" ${Number(curTab.warnOnMins) === 15 ? "selected" : ""}>15 хв</option>
-                  <option value="30" ${Number(curTab.warnOnMins) === 30 ? "selected" : ""}>30 хв</option>
-                  <option value="60" ${Number(curTab.warnOnMins) === 60 ? "selected" : ""}>60 хв</option>
-                </select>
-              </div>
-              ${createSwitchHtml("swTabWarnOn", curTab.warnOnEnabled)}
-            </div>
-
-            <div class="toggle-row">
-              <div class="toggle-row-left">
-                <span class="toggle-label-main">Аварійні та планові роботи за адресою</span>
-              </div>
-              ${createSwitchHtml("swTabWorks", curTab.notifyWorks)}
-            </div>
-          </div>
-
-          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-            <button class="btn-danger" id="btnDeleteCurrentAddrTab">Видалити адресу</button>
-            <button class="btn-success" id="btnSaveAndCollapseTab">✓ Зберегти та згорнути</button>
-          </div>
-        `
-        : "";
-
-      panelEl.innerHTML = `
-        <div class="addr-tab-panel">
-          <div class="addr-tab-header">
-            <div>
-              <div style="font-size: 0.96rem; font-weight: 700; color: #f8fafc;">${curTab.tabName}</div>
-              <div class="addr-tab-meta">${curTab.label}</div>
-            </div>
-            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <div class="queue-tags">${qBadges.join("")}</div>
-              <button class="btn-ghost" id="btnToggleTabSettings">${isExpanded ? "▲ Згорнути" : "⚙ Налаштування вкладки"}</button>
-            </div>
-          </div>
-          ${settingsBodyHtml}
+      summaryBar.innerHTML = `
+        <div>
+          <div style="font-size: 0.92rem; font-weight: 700; color: #f8fafc;">📍 ${curTab.tabName}</div>
+          <div class="addr-tab-meta">${curTab.label}</div>
         </div>
+        <div class="queue-tags">${qBadges.join("")}</div>
       `;
-
-      document.getElementById("btnToggleTabSettings").onclick = () => {
-        expandedAddrSettingsId = isExpanded ? "" : curTab.id;
-        renderAddressTabsSection();
-      };
-
-      if (!isExpanded) return;
-
-      document.getElementById("btnSaveAndCollapseTab").onclick = () => {
-        expandedAddrSettingsId = "";
-        saveSavedAddresses();
-      };
-
-      document.getElementById("btnDeleteCurrentAddrTab").onclick = () => {
-        if (curIdx >= 0) {
-          savedAddresses.splice(curIdx, 1);
-          activeAddressId = savedAddresses[0] ? savedAddresses[0].id : "";
-          expandedAddrSettingsId = "";
-          localStorage.setItem(STORAGE_KEYS.activeAddrId, activeAddressId);
-          if (savedAddresses[0] && savedAddresses[0].gpv) {
-            selectedQueue = savedAddresses[0].gpv;
-            localStorage.setItem(STORAGE_KEYS.queue, selectedQueue);
-            renderQueueButtons();
-          }
-          saveSavedAddresses();
-          loadSchedule();
-          loadWorks();
-        }
-      };
-
-      document.getElementById("swTabEnabled").onchange = (e) => {
-        savedAddresses[curIdx].tabEnabled = e.target.checked;
-        saveSavedAddresses();
-      };
-
-      document.getElementById("swTabInterval").onchange = (e) => {
-        savedAddresses[curIdx].useInterval = e.target.checked;
-        saveSavedAddresses();
-      };
-
-      document.getElementById("inpTabIntervalStart").onchange = (e) => {
-        savedAddresses[curIdx].intervalStart = e.target.value || "08:30";
-        saveSavedAddresses();
-      };
-
-      document.getElementById("inpTabIntervalEnd").onchange = (e) => {
-        savedAddresses[curIdx].intervalEnd = e.target.value || "17:30";
-        saveSavedAddresses();
-      };
-
-      document.getElementById("swTabWarnOff").onchange = (e) => {
-        savedAddresses[curIdx].warnOffEnabled = e.target.checked;
-        saveSavedAddresses();
-      };
-
-      document.getElementById("selTabWarnOffMins").onchange = (e) => {
-        savedAddresses[curIdx].warnOffMins = Number(e.target.value) || 15;
-        saveSavedAddresses();
-      };
-
-      document.getElementById("swTabWarnOn").onchange = (e) => {
-        savedAddresses[curIdx].warnOnEnabled = e.target.checked;
-        saveSavedAddresses();
-      };
-
-      document.getElementById("selTabWarnOnMins").onchange = (e) => {
-        savedAddresses[curIdx].warnOnMins = Number(e.target.value) || 15;
-        saveSavedAddresses();
-      };
-
-      document.getElementById("swTabWorks").onchange = (e) => {
-        savedAddresses[curIdx].notifyWorks = e.target.checked;
-        saveSavedAddresses();
-      };
     }
 
     function renderQueueButtons() {
@@ -1381,15 +1421,16 @@
           selectedQueue = q;
           localStorage.setItem(STORAGE_KEYS.queue, q);
           changedSlotIndices = new Set();
-          markUserChoiceSaved();
           renderQueueButtons();
-          closeSettingsAndGoHome();
+          document.getElementById("settingsPanel").classList.remove("open");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          loadSchedule();
         };
         bar.appendChild(btn);
       });
     }
 
-    function sendOnceNotification(uniqueKey, title, body, kind = "all", speechText = "") {
+    function sendOnceNotification(uniqueKey, title, body, kind = "info", speechText = "") {
       if (sentNotifs[uniqueKey]) return;
       const curAddr = getCurrentAddressTab();
       if (!canDeliverForAddress(curAddr, kind)) return;
@@ -1416,7 +1457,7 @@
           sig,
           "Зміна по вашій підгрупі",
           `Підчерга ${selectedQueue}: оновлено інтервали ${newlyChanged.slice(0, 6).join(", ")}`,
-          "all",
+          "info",
           `Увага! Змінився графік відключень для підчерги ${selectedQueue}`
         );
       }
@@ -1632,12 +1673,12 @@
       ctx.stroke();
 
       ctx.fillStyle = "#f8fafc";
-      ctx.font = "bold 30px sans-serif";
-      ctx.fillText(`⚡ ГПВ Миколаїв Обл-Енерго • Підчерга ${selectedQueue}`, 44, 64);
+      ctx.font = "bold 27px sans-serif";
+      ctx.fillText(`⚡ Застосунок ГПВ Миколаїв Обл-Енерго — підчерга ${selectedQueue}`, 40, 64);
 
       ctx.fillStyle = "#38bdf8";
       ctx.font = "bold 22px sans-serif";
-      ctx.fillText(`${dayTitle} • Повний графік 00:00–00:00`, 44, 100);
+      ctx.fillText(`${dayTitle} • Повний графік 00:00–00:00`, 40, 100);
 
       const palette = {
         green: { bg: "#14532d", border: "#22c55e", text: "#86efac", label: "Є світло" },
@@ -1670,18 +1711,6 @@
         ctx.fillText(style.label, x + cellW / 2, y + 50);
       }
 
-      // Легкий водяний знак поверх таблиці (не заважає читанню)
-      ctx.save();
-      ctx.translate(width / 2, startY + (rows * (cellH + gapY)) / 2);
-      ctx.rotate(-22 * Math.PI / 180);
-      ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(248, 250, 252, 0.085)";
-      ctx.font = "bold 44px sans-serif";
-      ctx.fillText("ГПВ Миколаїв Обл-Енерго", 0, -90);
-      ctx.fillText("ГПВ Миколаїв Обл-Енерго", 0, 110);
-      ctx.restore();
-
-      // Легенда з кольоровими крапочками внизу скріншоту
       const legendItems = [
         { color: "#22c55e", text: "Світло є" },
         { color: "#991b1b", text: "Заплановане" },
@@ -1713,7 +1742,7 @@
 
     function buildShareCaption() {
       const dayLabel = activeDay === "tomorrow" ? "на завтра" : "на сьогодні";
-      return `⚡ ГПВ Миколаїв Обл-Енерго — підчерга ${selectedQueue} (${dayLabel})\nАктуальні дані станом на ${formatActualStamp(new Date())}`;
+      return `⚡ Застосунок ГПВ Миколаїв Обл-Енерго — підчерга ${selectedQueue} (${dayLabel})\nАктуальні дані станом на ${formatActualStamp(new Date())}`;
     }
 
     async function shareScheduleVisual() {
@@ -1883,7 +1912,7 @@
             tomorrowSig,
             "Додано графік на завтра",
             `Оприлюднено графік відключень на завтра для підчерги ${selectedQueue}`,
-            "all",
+            "info",
             `Оприлюднено графік на завтра для підчерги ${selectedQueue}`
           );
         } else {
@@ -2159,7 +2188,6 @@
     }
 
     async function loadFilii() {
-      addrStatus.textContent = "";
       try {
         const resp = await fetch(`${OFF_BASE}/api/addr/filii`, { cache: "no-store" });
         if (!resp.ok) throw new Error("HTTP " + resp.status);
@@ -2185,15 +2213,13 @@
     selFilii.onchange = async () => {
       const id = selFilii.value;
       addrStatus.textContent = "";
-      pendingDetectedQueues = null;
-      detectedQueueBox.className = "detected-queue-box";
+      pendingAddressDraft = null;
       selNs.innerHTML = `<option value="">Завантаження...</option>`;
       selNs.disabled = true;
       selStreet.innerHTML = `<option value="">Спочатку оберіть населений пункт</option>`;
       selStreet.disabled = true;
       selDom.innerHTML = `<option value="">Спочатку оберіть вулицю</option>`;
       selDom.disabled = true;
-      btnFindQueue.disabled = true;
       if (!id) {
         selNs.innerHTML = `<option value="">Спочатку оберіть дільницю</option>`;
         return;
@@ -2223,24 +2249,20 @@
           selNs.disabled = false;
         } else {
           selNs.innerHTML = `<option value="">Населених пунктів не знайдено</option>`;
-          addrStatus.textContent = "Для обраної дільниці список населених пунктів порожній";
         }
       } catch (_) {
         selNs.innerHTML = `<option value="">Помилка завантаження населених пунктів</option>`;
-        addrStatus.textContent = "Не вдалося отримати список населених пунктів";
       }
     };
 
     selNs.onchange = async () => {
       const id = selNs.value;
       addrStatus.textContent = "";
-      pendingDetectedQueues = null;
-      detectedQueueBox.className = "detected-queue-box";
+      pendingAddressDraft = null;
       selStreet.innerHTML = `<option value="">Завантаження вулиць...</option>`;
       selStreet.disabled = true;
       selDom.innerHTML = `<option value="">Спочатку оберіть вулицю</option>`;
       selDom.disabled = true;
-      btnFindQueue.disabled = true;
       if (!id) {
         selStreet.innerHTML = `<option value="">Спочатку оберіть населений пункт</option>`;
         return;
@@ -2279,11 +2301,9 @@
     selStreet.onchange = async () => {
       const id = selStreet.value;
       addrStatus.textContent = "";
-      pendingDetectedQueues = null;
-      detectedQueueBox.className = "detected-queue-box";
+      pendingAddressDraft = null;
       selDom.innerHTML = `<option value="">Завантаження будинків...</option>`;
       selDom.disabled = true;
-      btnFindQueue.disabled = true;
       if (!id) {
         selDom.innerHTML = `<option value="">Спочатку оберіть вулицю</option>`;
         return;
@@ -2321,114 +2341,174 @@
 
     selDom.onchange = async () => {
       const domId = selDom.value;
-      pendingDetectedQueues = null;
-      detectedQueueBox.className = "detected-queue-box";
-      btnFindQueue.disabled = true;
+      pendingAddressDraft = null;
       if (!domId) return;
 
       addrStatus.textContent = "Зчитуємо підчергу з сайту off.energy.mk.ua...";
       try {
         const info = await fetchHouseOfficialQueues(domId);
-        pendingDetectedQueues = info;
         addrStatus.textContent = "";
-
-        if (info.gpv) {
-          const extra = [info.sgav ? `СГАВ: ${info.sgav}` : "", info.gav ? `ГАВ: ${info.gav}` : ""].filter(Boolean).join(" • ");
-          detectedQueueBox.textContent = `✓ Автоматично визначено підчергу ГПВ: ${info.gpv}${extra ? ` (${extra})` : ""}`;
-          detectedQueueBox.className = "detected-queue-box show";
-        } else {
-          detectedQueueBox.textContent = "⚠ Для цього будинку на сайті off.energy.mk.ua підчерга ГПВ не вказана.";
-          detectedQueueBox.className = "detected-queue-box show warn";
-        }
-        btnFindQueue.disabled = false;
-      } catch (_) {
-        addrStatus.textContent = "Не вдалося зв'язатися з off.energy.mk.ua для перевірки черги";
-        btnFindQueue.disabled = false;
-      }
-    };
-
-    btnFindQueue.onclick = async () => {
-      const domId = selDom.value;
-      if (!domId) return;
-      btnFindQueue.disabled = true;
-      addrStatus.textContent = "Зберігаємо адресу...";
-      try {
-        const info = pendingDetectedQueues || (await fetchHouseOfficialQueues(domId));
-        addrStatus.textContent = "";
-
-        if (!info.gpv) {
-          addrStatus.textContent = "На офіційному сайті для цієї адреси не знайдено підчергу ГПВ.";
-          btnFindQueue.disabled = false;
-          return;
-        }
 
         const branchId = selFilii.value || "";
         const settlementText = selNs.options[selNs.selectedIndex].text;
         const streetText = selStreet.options[selStreet.selectedIndex].text;
         const houseText = selDom.options[selDom.selectedIndex].text;
         const baseAddr = `${settlementText}, ${streetText}, буд. ${houseText}`;
-        const customTabName = String(inpAddrLabel.value || "").trim() || `Адреса ${savedAddresses.length + 1}`;
-        const newId = `addr_${domId}_${Date.now()}`;
 
-        const entry = normalizeAddressProfile(
-          {
-            id: newId,
-            tabName: customTabName,
-            branchId,
-            domId,
-            settlement: settlementText,
-            street: streetText,
-            house: houseText,
-            label: baseAddr,
-            gpv: info.gpv,
-            sgav: info.sgav || "",
-            gav: info.gav || "",
-            tabEnabled: true,
-            useInterval: false,
-            intervalStart: "08:30",
-            intervalEnd: "17:30",
-            warnOffEnabled: true,
-            warnOffMins: 15,
-            warnOnEnabled: true,
-            warnOnMins: 15,
-            notifyWorks: true
-          },
-          savedAddresses.length
-        );
+        pendingAddressDraft = {
+          branchId,
+          domId,
+          settlement: settlementText,
+          street: streetText,
+          house: houseText,
+          label: baseAddr,
+          gpv: info.gpv || "",
+          sgav: info.sgav || "",
+          gav: info.gav || ""
+        };
 
-        savedAddresses = [...savedAddresses, entry].slice(0, 8);
-        activeAddressId = newId;
-        expandedAddrSettingsId = "";
-        localStorage.setItem(STORAGE_KEYS.activeAddrId, activeAddressId);
-        inpAddrLabel.value = "";
-        pendingDetectedQueues = null;
-        detectedQueueBox.className = "detected-queue-box";
-
-        selectedQueue = info.gpv;
-        localStorage.setItem(STORAGE_KEYS.queue, info.gpv);
-        changedSlotIndices = new Set();
-
-        saveSavedAddresses();
-        renderQueueButtons();
-        markUserChoiceSaved();
-        btnFindQueue.disabled = false;
-        closeSettingsAndGoHome();
+        if (info.gpv) {
+          const extra = [info.sgav ? `СГАВ: ${info.sgav}` : "", info.gav ? `ГАВ: ${info.gav}` : ""].filter(Boolean).join(" • ");
+          detectedQueueBox.textContent = `✓ Підчерга ГПВ: ${info.gpv}${extra ? ` (${extra})` : ""}`;
+          detectedQueueBox.className = "detected-queue-box show";
+        } else {
+          detectedQueueBox.textContent = "⚠ Для цього будинку на сайті off.energy.mk.ua підчерга ГПВ не вказана.";
+          detectedQueueBox.className = "detected-queue-box show warn";
+        }
       } catch (_) {
-        addrStatus.textContent = "Помилка зчитування підчерги з сайту";
-        btnFindQueue.disabled = false;
+        addrStatus.textContent = "Не вдалося зв'язатися з off.energy.mk.ua для перевірки черги";
       }
     };
 
-    document.getElementById("btnToggleSettings").onclick = () => {
-      document.getElementById("settingsPanel").classList.toggle("open");
+    document.getElementById("btnSaveSettingsModal").onclick = async () => {
+      addrStatus.textContent = "";
+
+      if (selDom.value && !pendingAddressDraft) {
+        addrStatus.textContent = "Зчитуємо підчергу...";
+        try {
+          const info = await fetchHouseOfficialQueues(selDom.value);
+          const settlementText = selNs.options[selNs.selectedIndex].text;
+          const streetText = selStreet.options[selStreet.selectedIndex].text;
+          const houseText = selDom.options[selDom.selectedIndex].text;
+          pendingAddressDraft = {
+            branchId: selFilii.value || "",
+            domId: selDom.value,
+            settlement: settlementText,
+            street: streetText,
+            house: houseText,
+            label: `${settlementText}, ${streetText}, буд. ${houseText}`,
+            gpv: info.gpv || "",
+            sgav: info.sgav || "",
+            gav: info.gav || ""
+          };
+        } catch (_) {}
+        addrStatus.textContent = "";
+      }
+
+      const customTabName = String(inpAddrLabel.value || "").trim() || (modalMode === "new" && savedAddresses.length === 0 ? "Дім" : `Адреса ${savedAddresses.length + 1}`);
+      const tabRules = {
+        tabName: customTabName,
+        tabEnabled: document.getElementById("optModalTabEnabled").checked,
+        useInterval: document.getElementById("optModalUseInterval").checked,
+        intervalStart: document.getElementById("inpModalIntervalStart").value || "08:30",
+        intervalEnd: document.getElementById("inpModalIntervalEnd").value || "17:30",
+        warnOffEnabled: document.getElementById("optModalWarnOff").checked,
+        warnOffMins: Number(document.getElementById("selModalWarnOffMins").value) || 15,
+        warnOnEnabled: document.getElementById("optModalWarnOn").checked,
+        warnOnMins: Number(document.getElementById("selModalWarnOnMins").value) || 15,
+        notifyWorks: document.getElementById("optModalNotifyWorks").checked
+      };
+
+      if (modalMode === "new") {
+        if (!pendingAddressDraft || !pendingAddressDraft.gpv) {
+          addrStatus.textContent = "Оберіть дільницю, населений пункт, вулицю та будинок, щоб визначити підчергу.";
+          return;
+        }
+        const newId = `addr_${pendingAddressDraft.domId}_${Date.now()}`;
+        const entry = normalizeAddressProfile(
+          Object.assign({ id: newId }, pendingAddressDraft, tabRules),
+          savedAddresses.length
+        );
+        savedAddresses = [...savedAddresses, entry].slice(0, 8);
+        activeAddressId = newId;
+        localStorage.setItem(STORAGE_KEYS.activeAddrId, activeAddressId);
+        selectedQueue = entry.gpv;
+        localStorage.setItem(STORAGE_KEYS.queue, selectedQueue);
+        changedSlotIndices = new Set();
+      } else {
+        const idx = savedAddresses.findIndex((a) => a.id === editingAddressId);
+        if (idx >= 0) {
+          const updated = normalizeAddressProfile(
+            Object.assign({}, savedAddresses[idx], pendingAddressDraft || {}, tabRules),
+            idx
+          );
+          savedAddresses[idx] = updated;
+          activeAddressId = updated.id;
+          localStorage.setItem(STORAGE_KEYS.activeAddrId, activeAddressId);
+          if (updated.gpv) {
+            selectedQueue = updated.gpv;
+            localStorage.setItem(STORAGE_KEYS.queue, selectedQueue);
+            changedSlotIndices = new Set();
+          }
+        }
+      }
+
+      settings.autoRefresh = document.getElementById("optAutoRefresh").checked;
+      settings.voiceEnabled = document.getElementById("optVoiceEnabled").checked;
+      settings.quietEnabled = document.getElementById("optQuietEnabled").checked;
+      settings.quietStart = document.getElementById("inpQuietStart").value || "22:00";
+      settings.quietEnd = document.getElementById("inpQuietEnd").value || "08:00";
+      saveJsonStorage(STORAGE_KEYS.settings, settings);
+
+      localStorage.setItem(STORAGE_KEYS.userConfirmedChoice, "1");
+      saveSavedAddresses();
+      renderQueueButtons();
+
+      document.getElementById("settingsPanel").classList.remove("open");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      loadSchedule();
+      loadWorks();
     };
 
-    document.getElementById("btnAddNewAddressTab").onclick = () => {
-      const panel = document.getElementById("settingsPanel");
-      panel.classList.add("open");
-      panel.scrollIntoView({ behavior: "smooth" });
-      inpAddrLabel.focus();
+    document.getElementById("btnCloseSettingsNoSave").onclick = () => {
+      closeSettingsWithoutSaving();
     };
+
+    document.getElementById("btnToggleSettings").onclick = () => {
+      const panel = document.getElementById("settingsPanel");
+      if (panel.classList.contains("open") && savedAddresses.length > 0) {
+        closeSettingsWithoutSaving();
+      } else {
+        openSettingsModal(savedAddresses.length > 0 ? "edit" : "new");
+      }
+    };
+
+    document.getElementById("btnDeleteEditedTab").onclick = () => {
+      const idx = savedAddresses.findIndex((a) => a.id === editingAddressId);
+      if (idx >= 0) {
+        savedAddresses.splice(idx, 1);
+        activeAddressId = savedAddresses[0] ? savedAddresses[0].id : "";
+        localStorage.setItem(STORAGE_KEYS.activeAddrId, activeAddressId);
+        if (savedAddresses[0] && savedAddresses[0].gpv) {
+          selectedQueue = savedAddresses[0].gpv;
+          localStorage.setItem(STORAGE_KEYS.queue, selectedQueue);
+          renderQueueButtons();
+        }
+        saveSavedAddresses();
+        if (savedAddresses.length === 0) {
+          openSettingsModal("new");
+        } else {
+          document.getElementById("settingsPanel").classList.remove("open");
+          loadSchedule();
+          loadWorks();
+        }
+      }
+    };
+
+    ["optModalTabEnabled", "optModalUseInterval", "optModalWarnOff", "optModalWarnOn", "optQuietEnabled"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.onchange = refreshModalControlsState;
+    });
 
     document.getElementById("btnRefreshNow").onclick = () => {
       loadSchedule();
@@ -2445,24 +2525,6 @@
       renderChangelog();
     };
 
-    const optAutoRefresh = document.getElementById("optAutoRefresh");
-    const optVoiceEnabled = document.getElementById("optVoiceEnabled");
-    const optQuietEnabled = document.getElementById("optQuietEnabled");
-    const inpQuietStart = document.getElementById("inpQuietStart");
-    const inpQuietEnd = document.getElementById("inpQuietEnd");
-
-    function applySettingsUiState() {
-      optAutoRefresh.checked = Boolean(settings.autoRefresh);
-      optVoiceEnabled.checked = settings.voiceEnabled !== false;
-      optQuietEnabled.checked = Boolean(settings.quietEnabled);
-      inpQuietStart.value = settings.quietStart || "22:00";
-      inpQuietEnd.value = settings.quietEnd || "08:00";
-      inpQuietStart.disabled = !settings.quietEnabled;
-      inpQuietEnd.disabled = !settings.quietEnabled;
-    }
-
-    applySettingsUiState();
-
     document.getElementById("btnTestNotifyOff").onclick = async () => {
       notifyStatus.textContent = "Надсилаємо тест вимкнення (звук + голос)...";
       const ok = await showSystemNotification(
@@ -2473,7 +2535,7 @@
         "Увага! За 15 хвилин вимкнуть світло"
       );
       notifyStatus.textContent = ok
-        ? "Надіслано тест вимкнення — перевірте звук та шторку сповіщень."
+        ? "Надіслано тест вимкнення — перевірте звук та голос."
         : "Не вдалося надіслати (перевірте дозвіл на сповіщення у налаштуваннях телефону).";
     };
 
@@ -2487,34 +2549,8 @@
         "За 15 хвилин увімкнуть світло"
       );
       notifyStatus.textContent = ok
-        ? "Надіслано тест увімкнення — перевірте звук та шторку сповіщень."
+        ? "Надіслано тест увімкнення — перевірте звук та голос."
         : "Не вдалося надіслати (перевірте дозвіл на сповіщення у налаштуваннях телефону).";
-    };
-
-    optAutoRefresh.onchange = () => {
-      settings.autoRefresh = optAutoRefresh.checked;
-      saveSettings();
-    };
-
-    optVoiceEnabled.onchange = () => {
-      settings.voiceEnabled = optVoiceEnabled.checked;
-      saveSettings();
-    };
-
-    optQuietEnabled.onchange = () => {
-      settings.quietEnabled = optQuietEnabled.checked;
-      applySettingsUiState();
-      saveSettings();
-    };
-
-    inpQuietStart.onchange = () => {
-      settings.quietStart = inpQuietStart.value || "22:00";
-      saveSettings();
-    };
-
-    inpQuietEnd.onchange = () => {
-      settings.quietEnd = inpQuietEnd.value || "08:00";
-      saveSettings();
     };
 
     document.getElementById("btnResetAll").onclick = () => {
@@ -2522,21 +2558,19 @@
       settings = loadSettings();
       savedAddresses = [];
       activeAddressId = "";
-      expandedAddrSettingsId = "";
       sentNotifs = {};
       changelogEntries = [];
       changedSlotIndices = new Set();
       selectedQueue = "4.1";
-      hasUserConfirmedChoice = false;
       scheduleData = null;
       isOfflineMode = false;
-      applySettingsUiState();
+      syncConfigToAndroid();
       renderAddressTabsSection();
       renderQueueButtons();
       renderChangelog();
-      document.getElementById("settingsPanel").classList.add("open");
       renderSchedule();
       loadWorks();
+      openSettingsModal("new");
     };
 
     document.getElementById("tabToday").onclick = () => {
@@ -2629,8 +2663,7 @@
       if (!rawHref || rawHref === "#") return;
 
       if (rawHref === "#settings") {
-        document.getElementById("settingsPanel").classList.add("open");
-        document.getElementById("settingsPanel").scrollIntoView({ behavior: "smooth" });
+        openSettingsModal(savedAddresses.length > 0 ? "edit" : "new");
         return;
       }
 
@@ -2776,18 +2809,6 @@
       updateStatusBannerOnly();
     }
 
-    const hasNativeConfig =
-      window.AndroidBridge && typeof window.AndroidBridge.hasSavedConfig === "function"
-        ? Boolean(window.AndroidBridge.hasSavedConfig())
-        : false;
-
-    if (!hasUserConfirmedChoice && !hasNativeConfig && savedAddresses.length === 0) {
-      document.getElementById("settingsPanel").classList.add("open");
-    } else {
-      hasUserConfirmedChoice = true;
-      localStorage.setItem(STORAGE_KEYS.userConfirmedChoice, "1");
-    }
-
     const initialTab = getCurrentAddressTab();
     if (initialTab && initialTab.gpv) {
       selectedQueue = initialTab.gpv;
@@ -2802,6 +2823,10 @@
     renderSchedule();
     updateClockAndCountdown();
     setInterval(updateClockAndCountdown, 1000);
+
+    if (savedAddresses.length === 0) {
+      openSettingsModal("new");
+    }
 
     setInterval(() => {
       renderSchedule();
