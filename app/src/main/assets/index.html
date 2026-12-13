@@ -176,6 +176,7 @@
       font-size: 0.84rem;
       color: #e2e8f0;
     }
+    .saved-chip-btn { background: none; border: none; height: auto; padding: 0; color: inherit; font-weight: 600; }
     .queues-bar { display: flex; flex-wrap: wrap; gap: 8px; }
     .q-btn {
       height: 36px;
@@ -704,7 +705,7 @@
           gpv: raw.gpv || "",
           sgav: raw.sgav || "",
           gav: raw.gav || "",
-          deliveryMode: raw.deliveryMode || "all", // "all" | "interval" | "off"
+          deliveryMode: raw.deliveryMode || "all",
           intervalStart: raw.intervalStart || "08:30",
           intervalEnd: raw.intervalEnd || "17:30",
           notifyOff: raw.notifyOff !== false,
@@ -1388,6 +1389,10 @@
 
     async function shareScheduleText() {
       const text = buildShareText();
+      if (window.AndroidBridge && typeof window.AndroidBridge.shareText === "function") {
+        window.AndroidBridge.shareText(text);
+        return;
+      }
       if (navigator.share) {
         try {
           await navigator.share({ text });
