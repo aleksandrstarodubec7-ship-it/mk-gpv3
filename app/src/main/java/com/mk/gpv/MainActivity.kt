@@ -5,7 +5,6 @@ import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -15,10 +14,8 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -47,6 +44,8 @@ class MainActivity : AppCompatActivity() {
 
         private var fgMediaPlayer: MediaPlayer? = null
         private var bgMediaPlayer: MediaPlayer? = null
+        private val testHandler = Handler(Looper.getMainLooper())
+        private var pendingTestRunnable: Runnable? = null
 
         fun channelIdForKind(kind: String): String = when (kind) {
             "off" -> CHANNEL_OFF
@@ -122,7 +121,7 @@ class MainActivity : AppCompatActivity() {
                 val resId = resolveVoiceResId(appCtx, voiceKey)
                 if (resId == 0) return
 
-                val delayMs = if (isForeground) 650L else 850L
+                val delayMs = if (isForeground) 300L else 500L
                 Handler(Looper.getMainLooper()).postDelayed({
                     try {
                         if (isForeground) {
@@ -160,6 +159,63 @@ class MainActivity : AppCompatActivity() {
                 }, delayMs)
             } catch (_: Exception) {
             }
+        }
+
+        fun emitNotificationNow(
+            context: Context,
+            title: String,
+            body: String,
+            kind: String,
+            speechText: String,
+            isForegroundVoice: Boolean = true
+        ) {
+            val appCtx = context.applicationContext
+            ensureNotificationChannels(appCtx)
+            val channelId = channelIdForKind(kind)
+
+            val openIntent = Intent(appCtx, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pending = PendingIntent.getActivity(
+                appCtx,
+                3001,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notif = NotificationCompat.Builder(appCtx, channelId)
+                .setSmallIcon(R.drawable.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(pending)
+                .build()
+
+            val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify((System.currentTimeMillis() % 100000).toInt(), notif)
+
+            if (speechText.isNotBlank()) {
+                playVoiceClip(appCtx, speechText, isForeground = isForegroundVoice)
+            }
+        }
+
+        fun scheduleDelayedTest(
+            context: Context,
+            delayMs: Long,
+            title: String,
+            body: String,
+            kind: String,
+            speechText: String
+        ) {
+            pendingTestRunnable?.let { testHandler.removeCallbacks(it) }
+            val appCtx = context.applicationContext
+            val runnable = Runnable {
+                pendingTestRunnable = null
+                emitNotificationNow(appCtx, title, body, kind, speechText, isForegroundVoice = false)
+            }
+            pendingTestRunnable = runnable
+            testHandler.postDelayed(runnable, delayMs)
         }
 
         private fun generateToneWavBytes(freqs: DoubleArray, noteMs: Int): ByteArray {
@@ -375,42 +431,29 @@ class MainActivity : AppCompatActivity() {
         try {
             val cleanBase64 = if (dataUrl.contains(",")) dataUrl.substringAfter(",") else dataUrl
             val bytes = Base64.decode(cleanBase64, Base64.DEFAULT)
-            val fileName = "gpv_schedule_${System.currentTimeMillis()}.png"
 
-            var imageUri: Uri? = null
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/GPV_Mykolaiv")
+            val shareDir = File(cacheDir, "shared_schedule")
+            if (!shareDir.exists()) shareDir.mkdirs()
+            shareDir.listFiles()?.forEach { oldFile ->
+                try {
+                    oldFile.delete()
+                } catch (_: Exception) {
                 }
-                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                if (uri != null) {
-                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                    imageUri = uri
-                }
-            } else {
-                @Suppress("DEPRECATION")
-                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "GPV_Mykolaiv")
-                if (!dir.exists()) dir.mkdirs()
-                val file = File(dir, fileName)
-                file.writeBytes(bytes)
-                imageUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             }
 
-            if (imageUri != null) {
-                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "image/png"
-                    putExtra(Intent.EXTRA_STREAM, imageUri)
-                    if (captionText.isNotBlank()) {
-                        putExtra(Intent.EXTRA_TEXT, captionText)
-                    }
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val file = File(shareDir, "gpv_share_${System.currentTimeMillis()}.png")
+            file.writeBytes(bytes)
+
+            val imageUri: Uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, imageUri)
+                if (captionText.isNotBlank()) {
+                    putExtra(Intent.EXTRA_TEXT, captionText)
                 }
-                startActivity(Intent.createChooser(shareIntent, "Поділитися графіком"))
-            } else {
-                sharePlainText(captionText)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
+            startActivity(Intent.createChooser(shareIntent, "Поділитися графіком"))
         } catch (_: Exception) {
             sharePlainText(captionText)
         }
@@ -447,34 +490,19 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun showNotificationWithVoice(title: String, body: String, kind: String, speechText: String) {
-            ensureNotificationChannels(ctx.applicationContext)
-            val channelId = channelIdForKind(kind)
+            emitNotificationNow(ctx.applicationContext, title, body, kind, speechText, isForegroundVoice = true)
+        }
 
-            val openIntent = Intent(ctx, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            val pending = PendingIntent.getActivity(
-                ctx,
-                3001,
-                openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val notif = NotificationCompat.Builder(ctx, channelId)
-                .setSmallIcon(R.drawable.ic_launcher)
-                .setContentTitle(title)
-                .setContentText(body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setAutoCancel(true)
-                .setContentIntent(pending)
-                .build()
-
-            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.notify((System.currentTimeMillis() % 100000).toInt(), notif)
-
-            if (speechText.isNotBlank()) {
-                playVoiceClip(ctx.applicationContext, speechText, isForeground = true)
-            }
+        @JavascriptInterface
+        fun scheduleTestNotification(
+            title: String,
+            body: String,
+            kind: String,
+            speechText: String,
+            delaySeconds: Int
+        ) {
+            val safeDelayMs = (delaySeconds.coerceIn(1, 300)) * 1000L
+            scheduleDelayedTest(ctx.applicationContext, safeDelayMs, title, body, kind, speechText)
         }
 
         @JavascriptInterface
