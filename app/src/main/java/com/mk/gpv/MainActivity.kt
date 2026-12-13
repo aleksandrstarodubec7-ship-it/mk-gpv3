@@ -5,12 +5,16 @@ import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -21,6 +25,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
@@ -116,9 +121,53 @@ class MainActivity : AppCompatActivity() {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, text)
             }
-            val chooser = Intent.createChooser(sendIntent, "Поділитися графіком")
-            startActivity(chooser)
+            startActivity(Intent.createChooser(sendIntent, "Поділитися графіком"))
         } catch (_: Exception) {
+        }
+    }
+
+    private fun shareImageBase64(dataUrl: String, captionText: String) {
+        try {
+            val cleanBase64 = if (dataUrl.contains(",")) dataUrl.substringAfter(",") else dataUrl
+            val bytes = Base64.decode(cleanBase64, Base64.DEFAULT)
+            val fileName = "gpv_schedule_${System.currentTimeMillis()}.png"
+
+            var imageUri: Uri? = null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/GPV_Mykolaiv")
+                }
+                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    imageUri = uri
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "GPV_Mykolaiv")
+                if (!dir.exists()) dir.mkdirs()
+                val file = File(dir, fileName)
+                file.writeBytes(bytes)
+                imageUri = Uri.fromFile(file)
+            }
+
+            if (imageUri != null) {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, imageUri)
+                    if (captionText.isNotBlank()) {
+                        putExtra(Intent.EXTRA_TEXT, captionText)
+                    }
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(Intent.createChooser(shareIntent, "Поділитися графіком"))
+            } else {
+                sharePlainText(captionText)
+            }
+        } catch (_: Exception) {
+            sharePlainText(captionText)
         }
     }
 
@@ -174,6 +223,11 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun shareText(text: String) {
             runOnUiThread { sharePlainText(text) }
+        }
+
+        @JavascriptInterface
+        fun shareImage(dataUrl: String, captionText: String) {
+            runOnUiThread { shareImageBase64(dataUrl, captionText) }
         }
 
         @JavascriptInterface
