@@ -38,15 +38,39 @@
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 18px 20px;
+      padding: 16px 18px;
       display: flex;
-      flex-wrap: wrap;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .header-top-row {
+      display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
     }
-    .header h1 { font-size: 1.2rem; font-weight: 700; }
-    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .header h1 { font-size: 1.15rem; font-weight: 700; }
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-gear-icon {
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border-radius: 12px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      font-size: 1.45rem;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
     .badge {
       font-size: 0.78rem;
       padding: 5px 10px;
@@ -303,31 +327,6 @@
     .tab-status-dot.on { background: #22c55e; }
     .tab-status-dot.off { background: #ef4444; }
 
-    .active-addr-bar {
-      margin-top: 10px;
-      padding: 10px 14px;
-      border-radius: 12px;
-      background: rgba(15, 23, 42, 0.45);
-      border: 1px solid var(--border);
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-    }
-    .addr-tab-meta {
-      font-size: 0.84rem;
-      color: var(--muted);
-    }
-    .queue-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-    .q-tag {
-      padding: 3px 9px;
-      border-radius: 8px;
-      font-size: 0.8rem;
-      font-weight: 700;
-      background: rgba(56, 189, 248, 0.16);
-      color: var(--accent);
-    }
     .sub-settings-box {
       display: flex;
       flex-direction: column;
@@ -373,10 +372,8 @@
     .q-btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
     .status-banner {
       display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
+      flex-direction: column;
+      gap: 6px;
       padding: 16px;
       border-radius: 14px;
       border: 1px solid var(--border);
@@ -385,16 +382,23 @@
     .status-banner.planned { background: var(--planned-bg); border-color: var(--planned-border); }
     .status-banner.red { background: var(--red-bg); border-color: var(--red-border); }
     .status-banner.yellow { background: var(--yellow-bg); border-color: rgba(234, 179, 8, 0.55); }
-    .status-main { font-size: 1.18rem; font-weight: 800; color: #ffffff; }
-    .status-sub { font-size: 0.92rem; color: #f8fafc; margin-top: 4px; }
+    .status-top-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .status-main { font-size: 1.12rem; font-weight: 800; color: #ffffff; }
+    .status-sub { font-size: 0.9rem; color: #f8fafc; }
     .clock-box {
-      font-size: 1rem;
+      font-size: 0.95rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
-      padding: 6px 12px;
+      padding: 5px 10px;
       border-radius: 10px;
       background: rgba(15, 23, 42, 0.55);
       border: 1px solid rgba(255, 255, 255, 0.18);
+      flex-shrink: 0;
     }
     .works-table-wrap {
       width: 100%;
@@ -593,17 +597,67 @@
 <body>
   <div class="container">
     <div class="header">
-      <h1>⚡ ГПВ Миколаїв Обл-Енерго</h1>
+      <div class="header-top-row">
+        <h1>⚡ ГПВ Миколаїв Обл-Енерго</h1>
+        <button class="btn-gear-icon" id="btnToggleSettings" title="Налаштування">⚙</button>
+      </div>
       <div class="header-actions">
         <span class="badge" id="sourceBadge">Підключення...</span>
         <button class="btn-ghost" id="btnRefreshNow">↻ Оновити</button>
-        <button class="btn-ghost" id="btnToggleSettings">⚙ Налаштування</button>
       </div>
     </div>
 
-    <div class="card" id="addressTabsCard" style="display: none;">
-      <div class="browser-tabs-bar" id="addrTabsBar"></div>
-      <div class="active-addr-bar" id="activeAddrSummaryBar"></div>
+    <div id="mainScheduleView">
+      <div class="card" id="addressTabsCard" style="display: none; margin-bottom: 16px;">
+        <div class="browser-tabs-bar" id="addrTabsBar"></div>
+      </div>
+
+      <div class="card" style="margin-bottom: 16px;">
+        <div class="status-banner green" id="statusBanner">
+          <div class="status-top-line">
+            <div class="status-main" id="statusMain">Завантаження графіка...</div>
+            <div class="clock-box" id="clockNow">--:--:--</div>
+          </div>
+          <div class="status-sub" id="statusSub">Отримуємо дані напряму з off.energy.mk.ua</div>
+        </div>
+      </div>
+
+      <div class="card" id="worksCard" style="margin-bottom: 16px;">
+        <div class="card-top">
+          <div class="card-title" id="worksTitle">🛠 Аварійні та планові роботи за адресою</div>
+          <span class="badge" id="worksCountBadge">Оновлення...</span>
+        </div>
+        <div id="worksContainer">
+          <div style="font-size: 0.85rem; color: var(--muted);">Перевірка аварійних та планових робіт...</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 16px;">
+        <div class="day-tabs-row">
+          <div class="day-tabs">
+            <button class="day-tab active" id="tabToday">Сьогодні</button>
+            <button class="day-tab" id="tabTomorrow" disabled>Завтра (очікується)</button>
+          </div>
+          <button class="btn-share-highlight" id="btnShareSchedule">📤 Поділитися графіком</button>
+        </div>
+        <div class="slots-grid" id="slotsGrid"></div>
+        <div class="legend">
+          <span><i class="dot g"></i> Світло є</span>
+          <span><i class="dot p"></i> Заплановане (темно-червоний)</span>
+          <span><i class="dot r"></i> Актуальне (яскраво-червоний)</span>
+          <span><i class="dot y"></i> Можливе відключення / підключення</span>
+        </div>
+      </div>
+
+      <div class="card" id="changelogCard">
+        <div class="card-top">
+          <div class="card-title">📋 Журнал змін та подій</div>
+          <button class="btn-ghost" id="btnClearLog">Очистити</button>
+        </div>
+        <div class="log-list" id="changelogList">
+          <div style="font-size: 0.85rem; color: var(--muted);">Поки що змін не зафіксовано.</div>
+        </div>
+      </div>
     </div>
 
     <div class="card settings-panel" id="settingsPanel">
@@ -643,7 +697,7 @@
       <div class="settings-grid">
         <div class="toggle-row" id="rowModalTabEnabled">
           <div class="toggle-row-left">
-            <span class="toggle-label-main">Статус цієї вкладки (відстеження та пуші)</span>
+            <span class="toggle-label-main">Активність цієї вкладки (перевірка графіка та пуші)</span>
             <span class="toggle-state-pill on" id="pillModalTabEnabled">Увімкнено</span>
           </div>
           <label class="toggle-switch">
@@ -720,8 +774,8 @@
       <div class="card-top">
         <div class="card-title" style="margin-bottom: 0;">Загальні налаштування додатка</div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <button class="btn-ghost" id="btnTestNotifyOff">🔔 Тест вимкнення</button>
-          <button class="btn-ghost" id="btnTestNotifyOn">🔔 Тест увімкнення</button>
+          <button class="btn-ghost" id="btnTestNotifyOff">🔔 Тест вимкнення (30с)</button>
+          <button class="btn-ghost" id="btnTestNotifyOn">🔔 Тест увімкнення (30с)</button>
         </div>
       </div>
 
@@ -780,53 +834,6 @@
       <div style="font-size: 0.8rem; color: var(--muted); margin-bottom: 10px;">Натисніть, щоб подивитися графік іншої черги. Ваші збережені вкладки не змінюються.</div>
       <div class="queues-bar" id="queuesBar"></div>
     </div>
-
-    <div class="card">
-      <div class="status-banner green" id="statusBanner">
-        <div>
-          <div class="status-main" id="statusMain">Завантаження графіка...</div>
-          <div class="status-sub" id="statusSub">Отримуємо дані напряму з off.energy.mk.ua</div>
-        </div>
-        <div class="clock-box" id="clockNow">--:--:--</div>
-      </div>
-    </div>
-
-    <div class="card" id="worksCard">
-      <div class="card-top">
-        <div class="card-title" id="worksTitle">🛠 Аварійні та планові роботи за адресою</div>
-        <span class="badge" id="worksCountBadge">Оновлення...</span>
-      </div>
-      <div id="worksContainer">
-        <div style="font-size: 0.85rem; color: var(--muted);">Перевірка аварійних та планових робіт...</div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="day-tabs-row">
-        <div class="day-tabs">
-          <button class="day-tab active" id="tabToday">Сьогодні</button>
-          <button class="day-tab" id="tabTomorrow" disabled>Завтра (очікується)</button>
-        </div>
-        <button class="btn-share-highlight" id="btnShareSchedule">📤 Поділитися графіком</button>
-      </div>
-      <div class="slots-grid" id="slotsGrid"></div>
-      <div class="legend">
-        <span><i class="dot g"></i> Світло є</span>
-        <span><i class="dot p"></i> Заплановане (темно-червоний)</span>
-        <span><i class="dot r"></i> Актуальне (яскраво-червоний)</span>
-        <span><i class="dot y"></i> Можливе відключення / підключення</span>
-      </div>
-    </div>
-
-    <div class="card" id="changelogCard">
-      <div class="card-top">
-        <div class="card-title">📋 Журнал змін та подій</div>
-        <button class="btn-ghost" id="btnClearLog">Очистити</button>
-      </div>
-      <div class="log-list" id="changelogList">
-        <div style="font-size: 0.85rem; color: var(--muted);">Поки що змін не зафіксовано.</div>
-      </div>
-    </div>
   </div>
 
   <div class="ad-dock" id="adDock">
@@ -875,6 +882,7 @@
     let activeDay = "today";
     let queueIdToNameMap = {};
     let pendingAddressDraft = null;
+    let webTestTimer = null;
 
     const selFilii = document.getElementById("selFilii");
     const selNs = document.getElementById("selNs");
@@ -911,11 +919,6 @@
         },
         loadJsonStorage(STORAGE_KEYS.settings, {})
       );
-    }
-
-    function saveSettings() {
-      saveJsonStorage(STORAGE_KEYS.settings, settings);
-      syncConfigToAndroid();
     }
 
     function normalizeAddressProfile(raw, idx) {
@@ -1079,8 +1082,25 @@
       }
     }
 
+    function setSettingsViewMode(isSettingsOpen) {
+      const mainView = document.getElementById("mainScheduleView");
+      const settingsPanel = document.getElementById("settingsPanel");
+      const gearBtn = document.getElementById("btnToggleSettings");
+
+      if (isSettingsOpen) {
+        mainView.style.display = "none";
+        settingsPanel.classList.add("open");
+        gearBtn.style.display = "none";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        settingsPanel.classList.remove("open");
+        mainView.style.display = "block";
+        gearBtn.style.display = "inline-flex";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    }
+
     function openSettingsModal(mode) {
-      const panel = document.getElementById("settingsPanel");
       const titleEl = document.getElementById("settingsModalTitle");
       const btnCloseX = document.getElementById("btnCloseSettingsNoSave");
       const btnDeleteTab = document.getElementById("btnDeleteEditedTab");
@@ -1154,8 +1174,7 @@
       }
 
       refreshModalControlsState();
-      panel.classList.add("open");
-      panel.scrollIntoView({ behavior: "smooth" });
+      setSettingsViewMode(true);
     }
 
     function refreshModalControlsState() {
@@ -1185,8 +1204,7 @@
 
     function closeSettingsWithoutSaving() {
       if (savedAddresses.length === 0) return;
-      document.getElementById("settingsPanel").classList.remove("open");
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      setSettingsViewMode(false);
     }
 
     async function showSystemNotification(title, body, tag, kind = "info", voiceKey = "") {
@@ -1201,6 +1219,19 @@
         return true;
       }
       return false;
+    }
+
+    function scheduleDelayedVoiceTest(title, body, kind, voiceKey, delaySeconds = 30) {
+      const finalVoiceKey = settings.voiceEnabled ? voiceKey : "";
+      if (window.AndroidBridge && typeof window.AndroidBridge.scheduleTestNotification === "function") {
+        window.AndroidBridge.scheduleTestNotification(title, body, kind, finalVoiceKey, delaySeconds);
+        return true;
+      }
+      if (webTestTimer) clearTimeout(webTestTimer);
+      webTestTimer = setTimeout(() => {
+        showSystemNotification(title, body, "test_delayed_" + Date.now(), kind, finalVoiceKey);
+      }, delaySeconds * 1000);
+      return true;
     }
 
     function normalizeState(st) {
@@ -1351,7 +1382,6 @@
     function renderAddressTabsSection() {
       const card = document.getElementById("addressTabsCard");
       const tabsBar = document.getElementById("addrTabsBar");
-      const summaryBar = document.getElementById("activeAddrSummaryBar");
 
       if (!savedAddresses.length) {
         card.style.display = "none";
@@ -1395,19 +1425,6 @@
         plusBtn.onclick = () => openSettingsModal("new");
         tabsBar.appendChild(plusBtn);
       }
-
-      const qBadges = [];
-      if (curTab.gpv) qBadges.push(`<span class="q-tag">Підчерга ГПВ: ${curTab.gpv}</span>`);
-      if (curTab.sgav) qBadges.push(`<span class="q-tag">СГАВ: ${curTab.sgav}</span>`);
-      if (curTab.gav) qBadges.push(`<span class="q-tag">ГАВ: ${curTab.gav}</span>`);
-
-      summaryBar.innerHTML = `
-        <div>
-          <div style="font-size: 0.92rem; font-weight: 700; color: #f8fafc;">📍 ${curTab.tabName}</div>
-          <div class="addr-tab-meta">${curTab.label}</div>
-        </div>
-        <div class="queue-tags">${qBadges.join("")}</div>
-      `;
     }
 
     function renderQueueButtons() {
@@ -1422,8 +1439,7 @@
           localStorage.setItem(STORAGE_KEYS.queue, q);
           changedSlotIndices = new Set();
           renderQueueButtons();
-          document.getElementById("settingsPanel").classList.remove("open");
-          window.scrollTo({ top: 0, behavior: "smooth" });
+          setSettingsViewMode(false);
           loadSchedule();
         };
         bar.appendChild(btn);
@@ -2464,8 +2480,7 @@
       saveSavedAddresses();
       renderQueueButtons();
 
-      document.getElementById("settingsPanel").classList.remove("open");
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      setSettingsViewMode(false);
       loadSchedule();
       loadWorks();
     };
@@ -2475,12 +2490,7 @@
     };
 
     document.getElementById("btnToggleSettings").onclick = () => {
-      const panel = document.getElementById("settingsPanel");
-      if (panel.classList.contains("open") && savedAddresses.length > 0) {
-        closeSettingsWithoutSaving();
-      } else {
-        openSettingsModal(savedAddresses.length > 0 ? "edit" : "new");
-      }
+      openSettingsModal(savedAddresses.length > 0 ? "edit" : "new");
     };
 
     document.getElementById("btnDeleteEditedTab").onclick = () => {
@@ -2498,7 +2508,7 @@
         if (savedAddresses.length === 0) {
           openSettingsModal("new");
         } else {
-          document.getElementById("settingsPanel").classList.remove("open");
+          setSettingsViewMode(false);
           loadSchedule();
           loadWorks();
         }
@@ -2525,36 +2535,30 @@
       renderChangelog();
     };
 
-    document.getElementById("btnTestNotifyOff").onclick = async () => {
+    document.getElementById("btnTestNotifyOff").onclick = () => {
       const curAddr = getCurrentAddressTab();
       const mins = curAddr ? (Number(curAddr.warnOffMins) || 15) : 15;
-      notifyStatus.textContent = `Надсилаємо тест вимкнення (${mins} хв)...`;
-      const ok = await showSystemNotification(
+      scheduleDelayedVoiceTest(
         "Попередження про вимкнення",
         `Тест для підчерги ${selectedQueue}: орієнтовне вимкнення через ${mins} хв`,
-        "test_off_" + Date.now(),
         "off",
-        `off_${mins}`
+        `off_${mins}`,
+        30
       );
-      notifyStatus.textContent = ok
-        ? `Надіслано тест вимкнення (voice_off_${mins}.mp3) — перевірте звук.`
-        : "Не вдалося надіслати (перевірте дозвіл на сповіщення у налаштуваннях телефону).";
+      notifyStatus.textContent = `Запущено тест вимкнення (${mins} хв) через 30 сек — заблокуйте екран для перевірки.`;
     };
 
-    document.getElementById("btnTestNotifyOn").onclick = async () => {
+    document.getElementById("btnTestNotifyOn").onclick = () => {
       const curAddr = getCurrentAddressTab();
       const mins = curAddr ? (Number(curAddr.warnOnMins) || 15) : 15;
-      notifyStatus.textContent = `Надсилаємо тест увімкнення (${mins} хв)...`;
-      const ok = await showSystemNotification(
+      scheduleDelayedVoiceTest(
         "Попередження про увімкнення",
         `Тест для підчерги ${selectedQueue}: орієнтовне увімкнення через ${mins} хв`,
-        "test_on_" + Date.now(),
         "on",
-        `on_${mins}`
+        `on_${mins}`,
+        30
       );
-      notifyStatus.textContent = ok
-        ? `Надіслано тест увімкнення (voice_on_${mins}.mp3) — перевірте звук.`
-        : "Не вдалося надіслати (перевірте дозвіл на сповіщення у налаштуваннях телефону).";
+      notifyStatus.textContent = `Запущено тест увімкнення (${mins} хв) через 30 сек — заблокуйте екран для перевірки.`;
     };
 
     document.getElementById("btnResetAll").onclick = () => {
