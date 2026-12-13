@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Build
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
@@ -20,6 +21,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.Executors
+import kotlin.math.ceil
 
 class MinuteCheckReceiver : BroadcastReceiver() {
 
@@ -65,14 +67,87 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         }
     }
 
+    private data class AddressRule(
+        val id: String,
+        val label: String,
+        val branchId: Int,
+        val domId: Int,
+        val gpv: String,
+        val deliveryMode: String,
+        val intervalStart: String,
+        val intervalEnd: String,
+        val notifyOff: Boolean,
+        val notifyOn: Boolean,
+        val notifyWorks: Boolean
+    )
+
+    private fun parseAddresses(cfg: JSONObject): List<AddressRule> {
+        val result = ArrayList<AddressRule>()
+        val arr = cfg.optJSONArray("addresses")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val domId = obj.optString("domId", "").toIntOrNull() ?: 0
+                val branchId = obj.optString("branchId", "").toIntOrNull() ?: 0
+                val gpv = obj.optString("gpv", "").trim()
+                val label = obj.optString("label", "").trim().ifEmpty { "Адреса ${i + 1}" }
+                val id = obj.optString("id", "").ifEmpty { "${domId}_${gpv}_$i" }
+                result.add(
+                    AddressRule(
+                        id = id,
+                        label = label,
+                        branchId = branchId,
+                        domId = domId,
+                        gpv = gpv,
+                        deliveryMode = obj.optString("deliveryMode", "all"),
+                        intervalStart = obj.optString("intervalStart", "08:30"),
+                        intervalEnd = obj.optString("intervalEnd", "17:30"),
+                        notifyOff = obj.optBoolean("notifyOff", true),
+                        notifyOn = obj.optBoolean("notifyOn", true),
+                        notifyWorks = obj.optBoolean("notifyWorks", true)
+                    )
+                )
+            }
+        }
+        return result
+    }
+
+    private fun isAddressActiveNow(rule: AddressRule, kind: String): Boolean {
+        if (rule.deliveryMode == "off") return false
+        if (rule.deliveryMode == "interval" && !isWithinTimeRange(rule.intervalStart, rule.intervalEnd)) {
+            return false
+        }
+        return when (kind) {
+            "off" -> rule.notifyOff
+            "on" -> rule.notifyOn
+            "works" -> rule.notifyWorks
+            else -> true
+        }
+    }
+
     private fun runChecks(ctx: Context) {
         val prefs = ctx.getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
         val cfgRaw = prefs.getString("monitor_config", null) ?: return
         val cfg = JSONObject(cfgRaw)
         if (!cfg.optBoolean("autoRefresh", true)) return
 
-        val queue = cfg.optString("queue", "4.1").ifBlank { "4.1" }
+        val fallbackQueue = cfg.optString("queue", "4.1").ifBlank { "4.1" }
         val quietNow = isQuietTime(cfg)
+        val addresses = parseAddresses(cfg)
+
+        val activeQueues = LinkedHashMap<String, String>()
+        if (addresses.isNotEmpty()) {
+            for (addr in addresses) {
+                if (addr.gpv.isNotEmpty() && addr.deliveryMode != "off") {
+                    if (addr.deliveryMode != "interval" || isWithinTimeRange(addr.intervalStart, addr.intervalEnd)) {
+                        activeQueues.putIfAbsent(addr.gpv, addr.label)
+                    }
+                }
+            }
+        }
+        if (activeQueues.isEmpty()) {
+            activeQueues[fallbackQueue] = ""
+        }
 
         val queuesText = fetchText("$OFF_BASE/api/outage-queue/by-type/3?_=${System.currentTimeMillis()}")
         val seriesText = fetchText("$OFF_BASE/api/schedule/time-series?_=${System.currentTimeMillis()}")
@@ -83,37 +158,39 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             val seriesArr = JSONArray(seriesText)
             val activeArr = JSONArray(activeText)
 
-            var targetQueueId: Int? = null
+            val queueIdByName = HashMap<String, Int>()
             for (i in 0 until queuesArr.length()) {
                 val qObj = queuesArr.optJSONObject(i) ?: continue
-                if (qObj.optString("name", "").trim() == queue) {
-                    targetQueueId = qObj.optInt("id", -1).takeIf { it > 0 }
-                    break
+                val name = qObj.optString("name", "").trim()
+                val qid = qObj.optInt("id", -1)
+                if (name.isNotEmpty() && qid > 0) {
+                    queueIdByName[name] = qid
                 }
             }
 
-            if (targetQueueId != null) {
-                val slotIndexBySeriesId = HashMap<Int, Int>()
-                for (i in 0 until seriesArr.length()) {
-                    val sObj = seriesArr.optJSONObject(i) ?: continue
-                    val sid = sObj.optInt("id", -1)
-                    val parts = sObj.optString("start", "").split(":")
-                    if (sid > 0 && parts.size >= 2) {
-                        val h = parts[0].toIntOrNull() ?: 0
-                        val m = parts[1].toIntOrNull() ?: 0
-                        slotIndexBySeriesId[sid] = (h * 2 + (if (m >= 30) 1 else 0)).coerceIn(0, 47)
-                    }
+            val slotIndexBySeriesId = HashMap<Int, Int>()
+            for (i in 0 until seriesArr.length()) {
+                val sObj = seriesArr.optJSONObject(i) ?: continue
+                val sid = sObj.optInt("id", -1)
+                val parts = sObj.optString("start", "").split(":")
+                if (sid > 0 && parts.size >= 2) {
+                    val h = parts[0].toIntOrNull() ?: 0
+                    val m = parts[1].toIntOrNull() ?: 0
+                    slotIndexBySeriesId[sid] = (h * 2 + (if (m >= 30) 1 else 0)).coerceIn(0, 47)
                 }
+            }
 
-                val dfDay = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                val todayKey = dfDay.format(Date())
-                val calTomorrow = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
-                val tomorrowKey = dfDay.format(calTomorrow.time)
+            val dfDay = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val todayKey = dfDay.format(Date())
+            val calTomorrow = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
+            val tomorrowKey = dfDay.format(calTomorrow.time)
+            val rank = mapOf("green" to 0, "yellow" to 1, "planned" to 2, "red" to 3)
 
+            for ((queue, label) in activeQueues) {
+                val targetQueueId = queueIdByName[queue] ?: continue
                 val todaySlots = MutableList(48) { "green" }
                 val tomorrowSlots = MutableList(48) { "green" }
                 var hasTomorrowData = false
-                val rank = mapOf("green" to 0, "yellow" to 1, "planned" to 2, "red" to 3)
 
                 for (i in 0 until activeArr.length()) {
                     val item = activeArr.optJSONObject(i) ?: continue
@@ -139,11 +216,17 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     }
                 }
 
+                val labelSuffix = if (label.isNotEmpty()) " ($label)" else ""
                 val sigToday = JSONArray(todaySlots).toString()
                 val prevSigKey = "last_today_sig_$queue"
                 val prevSig = prefs.getString(prevSigKey, null)
                 if (prevSig != null && prevSig != sigToday && !quietNow) {
-                    sendPush(ctx, "Зміна по вашій підгрупі", "Оновлено графік відключень для підчерги $queue", 2001)
+                    sendPush(
+                        ctx,
+                        "Зміна по вашій підгрупі",
+                        "Оновлено графік відключень для підчерги $queue$labelSuffix",
+                        2000 + (queue.hashCode() and 0xFF)
+                    )
                 }
                 prefs.edit().putString(prevSigKey, sigToday).apply()
 
@@ -154,21 +237,125 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     if (prevTm != tmSig) {
                         prefs.edit().putString(prevTmKey, tmSig).apply()
                         if (!quietNow) {
-                            sendPush(ctx, "Додано графік на завтра", "Оприлюднено графік відключень на завтра для підчерги $queue", 2002)
+                            sendPush(
+                                ctx,
+                                "Додано графік на завтра",
+                                "Оприлюднено графік відключень на завтра для підчерги $queue$labelSuffix",
+                                2300 + (queue.hashCode() and 0xFF)
+                            )
                         }
                     }
+                }
+
+                if (!quietNow) {
+                    checkUpcomingWarningsForQueue(ctx, cfg, prefs, queue, labelSuffix, todaySlots, todayKey, addresses)
                 }
             }
         }
 
-        checkWorks(ctx, cfg, prefs, quietNow)
+        if (addresses.isNotEmpty()) {
+            val checkedDoms = HashSet<Int>()
+            for (addr in addresses) {
+                if (addr.domId <= 0 || checkedDoms.contains(addr.domId)) continue
+                if (!isAddressActiveNow(addr, "works")) continue
+                checkedDoms.add(addr.domId)
+                checkWorksForHouse(ctx, prefs, addr.domId, addr.branchId, addr.label, quietNow)
+            }
+        } else {
+            val domId = cfg.optString("domId", "").toIntOrNull() ?: 0
+            if (domId > 0) {
+                val branchId = cfg.optString("branchId", "").toIntOrNull() ?: 0
+                val label = cfg.optString("addrLabel", "")
+                checkWorksForHouse(ctx, prefs, domId, branchId, label, quietNow)
+            }
+        }
     }
 
-    private fun checkWorks(ctx: Context, cfg: JSONObject, prefs: android.content.SharedPreferences, quietNow: Boolean) {
-        val domId = cfg.optString("domId", "").toIntOrNull() ?: return
-        if (domId <= 0) return
-        val branchId = cfg.optString("branchId", "").toIntOrNull() ?: 0
+    private fun checkUpcomingWarningsForQueue(
+        ctx: Context,
+        cfg: JSONObject,
+        prefs: SharedPreferences,
+        queue: String,
+        labelSuffix: String,
+        todaySlots: List<String>,
+        todayKey: String,
+        addresses: List<AddressRule>
+    ) {
+        val warnOffEnabled = cfg.optBoolean("warnOffEnabled", true)
+        val warnOffMins = cfg.optInt("warnOffMins", 15).coerceAtLeast(1)
+        val warnOnEnabled = cfg.optBoolean("warnOnEnabled", true)
+        val warnOnMins = cfg.optInt("warnOnMins", 15).coerceAtLeast(1)
 
+        val matchingAddrs = addresses.filter { it.gpv == queue }
+        val allowOffByAddr = if (matchingAddrs.isEmpty()) true else matchingAddrs.any { isAddressActiveNow(it, "off") }
+        val allowOnByAddr = if (matchingAddrs.isEmpty()) true else matchingAddrs.any { isAddressActiveNow(it, "on") }
+
+        val nowCal = Calendar.getInstance()
+        val nowIdx = (nowCal.get(Calendar.HOUR_OF_DAY) * 2 + (if (nowCal.get(Calendar.MINUTE) >= 30) 1 else 0)).coerceIn(0, 47)
+        val curState = todaySlots[nowIdx]
+        val curIsOff = curState == "red" || curState == "planned"
+
+        var nextIdx = -1
+        for (i in (nowIdx + 1) until 48) {
+            if (todaySlots[i] != curState) {
+                nextIdx = i
+                break
+            }
+        }
+        if (nextIdx == -1) return
+
+        val nextState = todaySlots[nextIdx]
+        val nextIsOff = nextState == "red" || nextState == "planned"
+        val nextIsOn = !nextIsOff && curIsOff
+
+        val nextHour = (nextIdx * 30) / 60
+        val nextMin = (nextIdx * 30) % 60
+        val targetCal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, nextHour)
+            set(Calendar.MINUTE, nextMin)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val diffMs = targetCal.timeInMillis - nowCal.timeInMillis
+        if (diffMs <= 0L) return
+        val minsLeft = ceil(diffMs / 60_000.0).toInt()
+        val timeStr = String.format(Locale.US, "%02d:%02d", nextHour % 24, nextMin)
+
+        if (nextIsOff && warnOffEnabled && allowOffByAddr && minsLeft <= warnOffMins) {
+            val sentKey = "sent_warn_off_${todayKey}_${queue}_$nextIdx"
+            if (!prefs.getBoolean(sentKey, false)) {
+                prefs.edit().putBoolean(sentKey, true).apply()
+                sendPush(
+                    ctx,
+                    "Попередження про вимкнення",
+                    "Підчерга $queue$labelSuffix: орієнтовне вимкнення о $timeStr (через ~$minsLeft хв)",
+                    3000 + ((queue.hashCode() + nextIdx) and 0xFF)
+                )
+            }
+        }
+
+        if (nextIsOn && warnOnEnabled && allowOnByAddr && minsLeft <= warnOnMins) {
+            val sentKey = "sent_warn_on_${todayKey}_${queue}_$nextIdx"
+            if (!prefs.getBoolean(sentKey, false)) {
+                prefs.edit().putBoolean(sentKey, true).apply()
+                sendPush(
+                    ctx,
+                    "Попередження про увімкнення",
+                    "Підчерга $queue$labelSuffix: орієнтовне увімкнення о $timeStr (через ~$minsLeft хв)",
+                    3300 + ((queue.hashCode() + nextIdx) and 0xFF)
+                )
+            }
+        }
+    }
+
+    private fun checkWorksForHouse(
+        ctx: Context,
+        prefs: SharedPreferences,
+        domId: Int,
+        branchId: Int,
+        addrLabel: String,
+        quietNow: Boolean
+    ) {
         val calStart = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
@@ -197,6 +384,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         val plannedSigs = ArrayList<String>()
         var firstEmergMsg = ""
         var firstPlannedMsg = ""
+        val prefix = if (addrLabel.isNotBlank()) "[$addrLabel] " else ""
 
         for (i in 0 until dataArr.length()) {
             val row = dataArr.optJSONObject(i) ?: continue
@@ -215,12 +403,12 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             if (isEmergency) {
                 emergSigs.add(sig)
                 if (firstEmergMsg.isEmpty()) {
-                    firstEmergMsg = "${reason.ifEmpty { "Аварійне відключення" }} ($startAt – $finishAt)"
+                    firstEmergMsg = "$prefix${reason.ifEmpty { "Аварійне відключення" }} ($startAt – $finishAt)"
                 }
             } else {
                 plannedSigs.add(sig)
                 if (firstPlannedMsg.isEmpty()) {
-                    firstPlannedMsg = "${reason.ifEmpty { "Планове відключення" }} ($startAt – $finishAt)"
+                    firstPlannedMsg = "$prefix${reason.ifEmpty { "Планове відключення" }} ($startAt – $finishAt)"
                 }
             }
         }
@@ -229,7 +417,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         val prevEmergKey = "last_work_emerg_$domId"
         val prevEmergSig = prefs.getString(prevEmergKey, "") ?: ""
         if (curEmergSig.isNotEmpty() && curEmergSig != prevEmergSig && !quietNow) {
-            sendPush(ctx, "Зміна по АВАРІЙНИМ роботам", firstEmergMsg, 2003)
+            sendPush(ctx, "Зміна по АВАРІЙНИМ роботам", firstEmergMsg, 2600 + (domId and 0xFF))
         }
         prefs.edit().putString(prevEmergKey, curEmergSig).apply()
 
@@ -237,13 +425,29 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         val prevPlannedKey = "last_work_planned_$domId"
         val prevPlannedSig = prefs.getString(prevPlannedKey, "") ?: ""
         if (curPlannedSig.isNotEmpty() && curPlannedSig != prevPlannedSig && !quietNow) {
-            sendPush(ctx, "Зміна по ЗАПЛАНОВАНИМ роботам", firstPlannedMsg, 2004)
+            sendPush(ctx, "Зміна по ЗАПЛАНОВАНИМ роботам", firstPlannedMsg, 2900 + (domId and 0xFF))
         }
         prefs.edit().putString(prevPlannedKey, curPlannedSig).apply()
     }
 
+    private fun isWithinTimeRange(startStr: String, endStr: String): Boolean {
+        val sParts = startStr.split(":")
+        val eParts = endStr.split(":")
+        if (sParts.size < 2 || eParts.size < 2) return true
+        val startMins = (sParts[0].toIntOrNull() ?: 0) * 60 + (sParts[1].toIntOrNull() ?: 0)
+        val endMins = (eParts[0].toIntOrNull() ?: 23) * 60 + (eParts[1].toIntOrNull() ?: 59)
+
+        val cal = Calendar.getInstance()
+        val curMins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        return when {
+            startMins == endMins -> true
+            startMins < endMins -> curMins in startMins..endMins
+            else -> curMins >= startMins || curMins <= endMins
+        }
+    }
+
     private fun isQuietTime(cfg: JSONObject): Boolean {
-        if (!cfg.optBoolean("quietEnabled", true)) return false
+        if (!cfg.optBoolean("quietEnabled", false)) return false
         val startStr = cfg.optString("quietStart", "22:00")
         val endStr = cfg.optString("quietEnd", "08:00")
         val sParts = startStr.split(":")
@@ -345,10 +549,10 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 MainActivity.CHANNEL_ALERTS,
-                "Сповіщення ГПВ Миколаїв",
+                "Сповіщення ГПВ Миколаїв Обл-Енерго",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Зміни графіка, аварійні та заплановані відключення"
+                description = "Зміни графіка, попередження, аварійні та заплановані відключення"
                 enableVibration(true)
             }
             nm.createNotificationChannel(channel)
