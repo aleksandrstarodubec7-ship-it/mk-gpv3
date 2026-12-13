@@ -107,6 +107,15 @@
     button:active:not(:disabled) { transform: scale(0.98); }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-primary { background: var(--accent); color: #0f172a; font-weight: 700; border: none; }
+    .btn-success {
+      background: #16a34a;
+      color: #ffffff;
+      border: 1px solid #4ade80;
+      font-size: 0.85rem;
+      height: 36px;
+      padding: 0 14px;
+      font-weight: 700;
+    }
     .btn-ghost { background: var(--card-2); color: var(--text); font-size: 0.84rem; height: 34px; padding: 0 11px; }
     .btn-share-highlight {
       background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
@@ -125,6 +134,24 @@
       font-size: 0.8rem;
       height: 32px;
       padding: 0 10px;
+    }
+
+    .detected-queue-box {
+      margin-top: 10px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #86efac;
+      font-size: 0.88rem;
+      font-weight: 700;
+      display: none;
+    }
+    .detected-queue-box.show { display: block; }
+    .detected-queue-box.warn {
+      background: rgba(234, 179, 8, 0.15);
+      border-color: rgba(234, 179, 8, 0.45);
+      color: #fde047;
     }
 
     /* Зелено-червоні тумблери */
@@ -567,7 +594,7 @@
 
     <div class="card settings-panel" id="settingsPanel">
       <div class="card-top">
-        <div class="card-title">Додати адресу або обрати підчергу</div>
+        <div class="card-title">Додати адресу або переглянути іншу підчергу</div>
         <button class="btn-danger" id="btnResetAll">Скинути дані</button>
       </div>
 
@@ -594,6 +621,8 @@
         </div>
       </div>
 
+      <div class="detected-queue-box" id="detectedQueueBox"></div>
+
       <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
         <button class="btn-primary" id="btnFindQueue" disabled>Зберегти адресу</button>
         <span id="addrStatus" style="font-size: 0.85rem; color: var(--muted);"></span>
@@ -601,14 +630,18 @@
 
       <hr class="section-divider" />
 
-      <div class="card-title" style="margin-bottom: 10px;">Підчерга ГПВ (вручну)</div>
+      <div class="card-title" style="margin-bottom: 4px;">Швидкий перегляд графіка іншої підчерги (без збереження в адресу)</div>
+      <div style="font-size: 0.8rem; color: var(--muted); margin-bottom: 10px;">Натисніть, щоб просто подивитися графік. Ваші збережені адреси залишаються зі своїми офіційними підчергами.</div>
       <div class="queues-bar" id="queuesBar"></div>
 
       <hr class="section-divider" />
 
       <div class="card-top">
         <div class="card-title" style="margin-bottom: 0;">Загальні параметри роботи</div>
-        <button class="btn-ghost" id="btnTestNotify">🔔 Тест сповіщення</button>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn-ghost" id="btnTestNotifyOff">🔔 Тест вимкнення</button>
+          <button class="btn-ghost" id="btnTestNotifyOn">🔔 Тест увімкнення</button>
+        </div>
       </div>
 
       <div class="settings-grid">
@@ -618,6 +651,16 @@
           </div>
           <label class="toggle-switch">
             <input type="checkbox" id="optAutoRefresh" checked />
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <div class="toggle-row-left">
+            <span class="toggle-label-main">🗣 Голосові підказки українською («За ... хв вимкнуть/увімкнуть світло»)</span>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="optVoiceEnabled" checked />
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -724,6 +767,7 @@
     let settings = loadSettings();
     let savedAddresses = loadSavedAddresses();
     let activeAddressId = localStorage.getItem(STORAGE_KEYS.activeAddrId) || (savedAddresses[0] ? savedAddresses[0].id : "");
+    let expandedAddrSettingsId = "";
     let sentNotifs = loadSentNotifs();
     let changelogEntries = loadChangelog();
     let selectedQueue = localStorage.getItem(STORAGE_KEYS.queue) || "4.1";
@@ -732,6 +776,8 @@
     let isOfflineMode = false;
     let changedSlotIndices = new Set();
     let activeDay = "today";
+    let queueIdToNameMap = {};
+    let pendingDetectedQueues = null;
 
     const selFilii = document.getElementById("selFilii");
     const selNs = document.getElementById("selNs");
@@ -740,6 +786,7 @@
     const inpAddrLabel = document.getElementById("inpAddrLabel");
     const btnFindQueue = document.getElementById("btnFindQueue");
     const addrStatus = document.getElementById("addrStatus");
+    const detectedQueueBox = document.getElementById("detectedQueueBox");
     const notifyStatus = document.getElementById("notifyStatus");
 
     function loadJsonStorage(key, fallback) {
@@ -761,6 +808,7 @@
       return Object.assign(
         {
           autoRefresh: true,
+          voiceEnabled: true,
           quietEnabled: false,
           quietStart: "22:00",
           quietEnd: "08:00"
@@ -826,7 +874,13 @@
 
     function loadSentNotifs() {
       const obj = loadJsonStorage(STORAGE_KEYS.sentNotifs, {});
-      return obj && typeof obj === "object" ? obj : {};
+      if (!obj || typeof obj !== "object") return {};
+      const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      const cleaned = {};
+      Object.keys(obj).forEach((k) => {
+        if (Number(obj[k]) > cutoff) cleaned[k] = obj[k];
+      });
+      return cleaned;
     }
 
     function saveSentNotifs() {
@@ -920,6 +974,7 @@
         house: curAddr ? curAddr.house : "",
         addrLabel: curAddr ? curAddr.tabName : "",
         autoRefresh: Boolean(settings.autoRefresh),
+        voiceEnabled: Boolean(settings.voiceEnabled),
         warnOffEnabled: curAddr ? Boolean(curAddr.warnOffEnabled) : true,
         warnOffMins: curAddr ? (Number(curAddr.warnOffMins) || 15) : 15,
         warnOnEnabled: curAddr ? Boolean(curAddr.warnOnEnabled) : true,
@@ -942,8 +997,13 @@
       loadWorks();
     }
 
-    async function showSystemNotification(title, body, tag) {
+    async function showSystemNotification(title, body, tag, kind = "all", speechText = "") {
       if (isQuietTimeNow() && !String(tag || "").startsWith("test_")) return false;
+      const finalSpeech = settings.voiceEnabled ? speechText : "";
+      if (window.AndroidBridge && typeof window.AndroidBridge.showNotificationWithVoice === "function") {
+        window.AndroidBridge.showNotificationWithVoice(title, body, kind, finalSpeech);
+        return true;
+      }
       if (window.AndroidBridge && typeof window.AndroidBridge.showNotification === "function") {
         window.AndroidBridge.showNotification(title, body);
         return true;
@@ -1119,12 +1179,6 @@
       const curTab = getCurrentAddressTab();
       if (!curTab) return;
 
-      if (curTab.gpv && curTab.gpv !== selectedQueue) {
-        selectedQueue = curTab.gpv;
-        localStorage.setItem(STORAGE_KEYS.queue, selectedQueue);
-        renderQueueButtons();
-      }
-
       tabsBar.innerHTML = "";
       savedAddresses.forEach((item, idx) => {
         const btn = document.createElement("button");
@@ -1136,6 +1190,7 @@
         btn.onclick = () => {
           activeAddressId = item.id;
           localStorage.setItem(STORAGE_KEYS.activeAddrId, activeAddressId);
+          expandedAddrSettingsId = "";
           if (item.gpv) {
             selectedQueue = item.gpv;
             localStorage.setItem(STORAGE_KEYS.queue, item.gpv);
@@ -1151,24 +1206,14 @@
       });
 
       const curIdx = savedAddresses.findIndex((a) => a.id === curTab.id);
+      const isExpanded = expandedAddrSettingsId === curTab.id;
       const qBadges = [];
-      if (curTab.gpv) qBadges.push(`<span class="q-tag">ГПВ: ${curTab.gpv}</span>`);
+      if (curTab.gpv) qBadges.push(`<span class="q-tag">Підчерга ГПВ: ${curTab.gpv}</span>`);
       if (curTab.sgav) qBadges.push(`<span class="q-tag">СГАВ: ${curTab.sgav}</span>`);
       if (curTab.gav) qBadges.push(`<span class="q-tag">ГАВ: ${curTab.gav}</span>`);
 
-      panelEl.innerHTML = `
-        <div class="addr-tab-panel">
-          <div class="addr-tab-header">
-            <div>
-              <div style="font-size: 0.96rem; font-weight: 700; color: #f8fafc;">${curTab.tabName}</div>
-              <div class="addr-tab-meta">${curTab.label}</div>
-            </div>
-            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <div class="queue-tags">${qBadges.join("")}</div>
-              <button class="btn-danger" id="btnDeleteCurrentAddrTab">Видалити</button>
-            </div>
-          </div>
-
+      const settingsBodyHtml = isExpanded
+        ? `
           <div class="toggle-row">
             <div class="toggle-row-left">
               <span class="toggle-label-main">Статус вкладки «${curTab.tabName}»</span>
@@ -1226,15 +1271,55 @@
               ${createSwitchHtml("swTabWorks", curTab.notifyWorks)}
             </div>
           </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+            <button class="btn-danger" id="btnDeleteCurrentAddrTab">Видалити адресу</button>
+            <button class="btn-success" id="btnSaveAndCollapseTab">✓ Зберегти та згорнути</button>
+          </div>
+        `
+        : "";
+
+      panelEl.innerHTML = `
+        <div class="addr-tab-panel">
+          <div class="addr-tab-header">
+            <div>
+              <div style="font-size: 0.96rem; font-weight: 700; color: #f8fafc;">${curTab.tabName}</div>
+              <div class="addr-tab-meta">${curTab.label}</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <div class="queue-tags">${qBadges.join("")}</div>
+              <button class="btn-ghost" id="btnToggleTabSettings">${isExpanded ? "▲ Згорнути" : "⚙ Налаштування вкладки"}</button>
+            </div>
+          </div>
+          ${settingsBodyHtml}
         </div>
       `;
+
+      document.getElementById("btnToggleTabSettings").onclick = () => {
+        expandedAddrSettingsId = isExpanded ? "" : curTab.id;
+        renderAddressTabsSection();
+      };
+
+      if (!isExpanded) return;
+
+      document.getElementById("btnSaveAndCollapseTab").onclick = () => {
+        expandedAddrSettingsId = "";
+        saveSavedAddresses();
+      };
 
       document.getElementById("btnDeleteCurrentAddrTab").onclick = () => {
         if (curIdx >= 0) {
           savedAddresses.splice(curIdx, 1);
           activeAddressId = savedAddresses[0] ? savedAddresses[0].id : "";
+          expandedAddrSettingsId = "";
           localStorage.setItem(STORAGE_KEYS.activeAddrId, activeAddressId);
+          if (savedAddresses[0] && savedAddresses[0].gpv) {
+            selectedQueue = savedAddresses[0].gpv;
+            localStorage.setItem(STORAGE_KEYS.queue, selectedQueue);
+            renderQueueButtons();
+          }
           saveSavedAddresses();
+          loadSchedule();
           loadWorks();
         }
       };
@@ -1304,14 +1389,14 @@
       });
     }
 
-    function sendOnceNotification(uniqueKey, title, body, kind = "all") {
+    function sendOnceNotification(uniqueKey, title, body, kind = "all", speechText = "") {
       if (sentNotifs[uniqueKey]) return;
       const curAddr = getCurrentAddressTab();
       if (!canDeliverForAddress(curAddr, kind)) return;
       sentNotifs[uniqueKey] = Date.now();
       saveSentNotifs();
       addChangelogEntry(title, body);
-      showSystemNotification(title, body, uniqueKey);
+      showSystemNotification(title, body, uniqueKey, kind, speechText);
     }
 
     function detectScheduleChanges(prevSlots, nextSlots, schedId) {
@@ -1331,7 +1416,8 @@
           sig,
           "Зміна по вашій підгрупі",
           `Підчерга ${selectedQueue}: оновлено інтервали ${newlyChanged.slice(0, 6).join(", ")}`,
-          "all"
+          "all",
+          `Увага! Змінився графік відключень для підчерги ${selectedQueue}`
         );
       }
     }
@@ -1374,7 +1460,8 @@
             key,
             "Попередження про вимкнення",
             `Підчерга ${selectedQueue}: орієнтовне вимкнення о ${timeStr} (через ~${minsLeft} хв)`,
-            "off"
+            "off",
+            `Увага! За ${minsLeft} хвилин вимкнуть світло`
           );
         }
       }
@@ -1386,7 +1473,8 @@
             key,
             "Попередження про увімкнення",
             `Підчерга ${selectedQueue}: орієнтовне увімкнення о ${timeStr} (через ~${minsLeft} хв)`,
-            "on"
+            "on",
+            `За ${minsLeft} хвилин увімкнуть світло`
           );
         }
       }
@@ -1519,7 +1607,7 @@
       const rows = 12;
       const width = 920;
       const headerHeight = 125;
-      const footerHeight = 92;
+      const footerHeight = 128;
       const cellW = 206;
       const cellH = 62;
       const gapX = 14;
@@ -1545,7 +1633,7 @@
 
       ctx.fillStyle = "#f8fafc";
       ctx.font = "bold 30px sans-serif";
-      ctx.fillText(`⚡ ГПВ Миколаїв • Підчерга ${selectedQueue}`, 44, 64);
+      ctx.fillText(`⚡ ГПВ Миколаїв Обл-Енерго • Підчерга ${selectedQueue}`, 44, 64);
 
       ctx.fillStyle = "#38bdf8";
       ctx.font = "bold 22px sans-serif";
@@ -1582,10 +1670,42 @@
         ctx.fillText(style.label, x + cellW / 2, y + 50);
       }
 
+      // Легкий водяний знак поверх таблиці (не заважає читанню)
+      ctx.save();
+      ctx.translate(width / 2, startY + (rows * (cellH + gapY)) / 2);
+      ctx.rotate(-22 * Math.PI / 180);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(248, 250, 252, 0.085)";
+      ctx.font = "bold 44px sans-serif";
+      ctx.fillText("ГПВ Миколаїв Обл-Енерго", 0, -90);
+      ctx.fillText("ГПВ Миколаїв Обл-Енерго", 0, 110);
+      ctx.restore();
+
+      // Легенда з кольоровими крапочками внизу скріншоту
+      const legendItems = [
+        { color: "#22c55e", text: "Світло є" },
+        { color: "#991b1b", text: "Заплановане" },
+        { color: "#ff2b20", text: "Актуальне" },
+        { color: "#eab308", text: "Можливе відкл./підкл." }
+      ];
+      let lx = 30;
+      const ly = height - 82;
       ctx.textAlign = "left";
-      const footerY = height - 56;
+      ctx.font = "600 18px sans-serif";
+      legendItems.forEach((item) => {
+        ctx.beginPath();
+        ctx.arc(lx + 7, ly - 6, 7, 0, Math.PI * 2);
+        ctx.fillStyle = item.color;
+        ctx.fill();
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillText(item.text, lx + 22, ly);
+        lx += ctx.measureText(item.text).width + 48;
+      });
+
+      const footerY = height - 38;
       ctx.fillStyle = "#94a3b8";
-      ctx.font = "600 19px sans-serif";
+      ctx.font = "600 18px sans-serif";
       ctx.fillText(`Підчерга ${selectedQueue} • Актуальні дані станом на ${formatActualStamp(now)}`, 28, footerY);
 
       return canvas.toDataURL("image/png");
@@ -1611,6 +1731,23 @@
       }
 
       showMiniToast("Зображення графіка сформовано");
+    }
+
+    async function ensureQueueDictionaryLoaded() {
+      if (Object.keys(queueIdToNameMap).length > 0) return queueIdToNameMap;
+      try {
+        const resp = await fetch(`${OFF_BASE}/api/outage-queue/by-type/3?_=${Date.now()}`, { cache: "no-store" });
+        if (!resp.ok) return queueIdToNameMap;
+        const list = await resp.json();
+        if (Array.isArray(list)) {
+          list.forEach((q) => {
+            if (q && q.name && q.id !== undefined) {
+              queueIdToNameMap[Number(q.id)] = String(q.name).trim();
+            }
+          });
+        }
+      } catch (_) {}
+      return queueIdToNameMap;
     }
 
     async function loadSchedule() {
@@ -1644,6 +1781,7 @@
             }
           });
         }
+        queueIdToNameMap = idToName;
 
         const slotIdxBySeriesId = {};
         if (Array.isArray(seriesList)) {
@@ -1745,7 +1883,8 @@
             tomorrowSig,
             "Додано графік на завтра",
             `Оприлюднено графік відключень на завтра для підчерги ${selectedQueue}`,
-            "all"
+            "all",
+            `Оприлюднено графік на завтра для підчерги ${selectedQueue}`
           );
         } else {
           tabTomorrow.disabled = true;
@@ -1803,7 +1942,8 @@
           keyE,
           "Зміна по АВАРІЙНИМ роботам",
           `${emerg[0].reason || "Аварійне відключення"} (${emerg[0].startAt || "—"} – ${emerg[0].finishAt || "—"})`,
-          "works"
+          "off",
+          "Увага! Зафіксовано аварійні роботи за вашою адресою"
         );
       }
 
@@ -1814,7 +1954,8 @@
           keyP,
           "Зміна по ЗАПЛАНОВАНИМ роботам",
           `${planned[0].reason || "Планове відключення"} (${planned[0].startAt || "—"} – ${planned[0].finishAt || "—"})`,
-          "works"
+          "off",
+          "Оновлено інформацію про заплановані роботи за адресою"
         );
       }
     }
@@ -1961,7 +2102,7 @@
       return "";
     }
 
-    function extractQueueInfoFromResponse(rawData) {
+    function extractQueueInfoFromResponse(rawData, idDict) {
       const items = extractArrayList(rawData);
       let gpv = "";
       let sgav = "";
@@ -1970,10 +2111,16 @@
       const inspectEntry = (entry) => {
         if (!entry || typeof entry !== "object") return;
         const qObj = entry.outage_queue || entry.outageQueue || entry.queue || entry;
+        const qId = Number(entry.outage_queue_id ?? entry.outageQueueId ?? qObj.id ?? 0);
         const qType = Number(qObj.outage_type_id ?? qObj.outageTypeId ?? entry.outage_type_id ?? entry.outageTypeId ?? 0);
-        const rawName = pickAnyField(qObj, ["name", "title", "number", "code"]) || pickAnyField(entry, ["name", "title", "queue_name"]);
-        const matchSub = rawName.match(/\b([1-6]\.[1-2])\b/);
+        let rawName = pickAnyField(qObj, ["name", "title", "number", "code", "gpv", "cherga"])
+          || pickAnyField(entry, ["name", "title", "queue_name", "gpv", "cherga"]);
 
+        if (!rawName && qId > 0 && idDict && idDict[qId]) {
+          rawName = idDict[qId];
+        }
+
+        const matchSub = rawName.match(/\b([1-6]\.[1-2])\b/);
         if (matchSub) {
           if (!gpv) gpv = matchSub[1];
           return;
@@ -1999,6 +2146,16 @@
       }
 
       return { gpv, sgav, gav };
+    }
+
+    async function fetchHouseOfficialQueues(domId) {
+      const dict = await ensureQueueDictionaryLoaded();
+      const resp = await fetch(`${OFF_BASE}/api/addr/dom/${encodeURIComponent(domId)}/outage-queue?_=${Date.now()}`, {
+        cache: "no-store"
+      });
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      const rawData = await resp.json();
+      return extractQueueInfoFromResponse(rawData, dict);
     }
 
     async function loadFilii() {
@@ -2028,6 +2185,8 @@
     selFilii.onchange = async () => {
       const id = selFilii.value;
       addrStatus.textContent = "";
+      pendingDetectedQueues = null;
+      detectedQueueBox.className = "detected-queue-box";
       selNs.innerHTML = `<option value="">Завантаження...</option>`;
       selNs.disabled = true;
       selStreet.innerHTML = `<option value="">Спочатку оберіть населений пункт</option>`;
@@ -2075,6 +2234,8 @@
     selNs.onchange = async () => {
       const id = selNs.value;
       addrStatus.textContent = "";
+      pendingDetectedQueues = null;
+      detectedQueueBox.className = "detected-queue-box";
       selStreet.innerHTML = `<option value="">Завантаження вулиць...</option>`;
       selStreet.disabled = true;
       selDom.innerHTML = `<option value="">Спочатку оберіть вулицю</option>`;
@@ -2118,6 +2279,8 @@
     selStreet.onchange = async () => {
       const id = selStreet.value;
       addrStatus.textContent = "";
+      pendingDetectedQueues = null;
+      detectedQueueBox.className = "detected-queue-box";
       selDom.innerHTML = `<option value="">Завантаження будинків...</option>`;
       selDom.disabled = true;
       btnFindQueue.disabled = true;
@@ -2156,22 +2319,48 @@
       }
     };
 
-    selDom.onchange = () => {
-      btnFindQueue.disabled = !selDom.value;
+    selDom.onchange = async () => {
+      const domId = selDom.value;
+      pendingDetectedQueues = null;
+      detectedQueueBox.className = "detected-queue-box";
+      btnFindQueue.disabled = true;
+      if (!domId) return;
+
+      addrStatus.textContent = "Зчитуємо підчергу з сайту off.energy.mk.ua...";
+      try {
+        const info = await fetchHouseOfficialQueues(domId);
+        pendingDetectedQueues = info;
+        addrStatus.textContent = "";
+
+        if (info.gpv) {
+          const extra = [info.sgav ? `СГАВ: ${info.sgav}` : "", info.gav ? `ГАВ: ${info.gav}` : ""].filter(Boolean).join(" • ");
+          detectedQueueBox.textContent = `✓ Автоматично визначено підчергу ГПВ: ${info.gpv}${extra ? ` (${extra})` : ""}`;
+          detectedQueueBox.className = "detected-queue-box show";
+        } else {
+          detectedQueueBox.textContent = "⚠ Для цього будинку на сайті off.energy.mk.ua підчерга ГПВ не вказана.";
+          detectedQueueBox.className = "detected-queue-box show warn";
+        }
+        btnFindQueue.disabled = false;
+      } catch (_) {
+        addrStatus.textContent = "Не вдалося зв'язатися з off.energy.mk.ua для перевірки черги";
+        btnFindQueue.disabled = false;
+      }
     };
 
     btnFindQueue.onclick = async () => {
       const domId = selDom.value;
       if (!domId) return;
       btnFindQueue.disabled = true;
-      addrStatus.textContent = "Визначаємо підчергу...";
+      addrStatus.textContent = "Зберігаємо адресу...";
       try {
-        const resp = await fetch(`${OFF_BASE}/api/addr/dom/${encodeURIComponent(domId)}/outage-queue?_=${Date.now()}`, { cache: "no-store" });
-        const rawData = await resp.json();
+        const info = pendingDetectedQueues || (await fetchHouseOfficialQueues(domId));
         addrStatus.textContent = "";
 
-        const { gpv, sgav, gav } = extractQueueInfoFromResponse(rawData);
-        const resolvedGpv = gpv || selectedQueue;
+        if (!info.gpv) {
+          addrStatus.textContent = "На офіційному сайті для цієї адреси не знайдено підчергу ГПВ.";
+          btnFindQueue.disabled = false;
+          return;
+        }
 
         const branchId = selFilii.value || "";
         const settlementText = selNs.options[selNs.selectedIndex].text;
@@ -2191,9 +2380,9 @@
             street: streetText,
             house: houseText,
             label: baseAddr,
-            gpv: resolvedGpv,
-            sgav,
-            gav,
+            gpv: info.gpv,
+            sgav: info.sgav || "",
+            gav: info.gav || "",
             tabEnabled: true,
             useInterval: false,
             intervalStart: "08:30",
@@ -2209,11 +2398,14 @@
 
         savedAddresses = [...savedAddresses, entry].slice(0, 8);
         activeAddressId = newId;
+        expandedAddrSettingsId = "";
         localStorage.setItem(STORAGE_KEYS.activeAddrId, activeAddressId);
         inpAddrLabel.value = "";
+        pendingDetectedQueues = null;
+        detectedQueueBox.className = "detected-queue-box";
 
-        selectedQueue = resolvedGpv;
-        localStorage.setItem(STORAGE_KEYS.queue, resolvedGpv);
+        selectedQueue = info.gpv;
+        localStorage.setItem(STORAGE_KEYS.queue, info.gpv);
         changedSlotIndices = new Set();
 
         saveSavedAddresses();
@@ -2222,7 +2414,7 @@
         btnFindQueue.disabled = false;
         closeSettingsAndGoHome();
       } catch (_) {
-        addrStatus.textContent = "Помилка отримання підчерги";
+        addrStatus.textContent = "Помилка зчитування підчерги з сайту";
         btnFindQueue.disabled = false;
       }
     };
@@ -2254,12 +2446,14 @@
     };
 
     const optAutoRefresh = document.getElementById("optAutoRefresh");
+    const optVoiceEnabled = document.getElementById("optVoiceEnabled");
     const optQuietEnabled = document.getElementById("optQuietEnabled");
     const inpQuietStart = document.getElementById("inpQuietStart");
     const inpQuietEnd = document.getElementById("inpQuietEnd");
 
     function applySettingsUiState() {
       optAutoRefresh.checked = Boolean(settings.autoRefresh);
+      optVoiceEnabled.checked = settings.voiceEnabled !== false;
       optQuietEnabled.checked = Boolean(settings.quietEnabled);
       inpQuietStart.value = settings.quietStart || "22:00";
       inpQuietEnd.value = settings.quietEnd || "08:00";
@@ -2269,20 +2463,41 @@
 
     applySettingsUiState();
 
-    document.getElementById("btnTestNotify").onclick = async () => {
-      notifyStatus.textContent = "Надсилаємо тестове сповіщення...";
+    document.getElementById("btnTestNotifyOff").onclick = async () => {
+      notifyStatus.textContent = "Надсилаємо тест вимкнення (звук + голос)...";
       const ok = await showSystemNotification(
-        "Зміна по вашій підгрупі",
-        `Тестове сповіщення для підчерги ${selectedQueue}`,
-        "test_notify_" + Date.now()
+        "Попередження про вимкнення",
+        `Тест для підчерги ${selectedQueue}: орієнтовне вимкнення через 15 хв`,
+        "test_off_" + Date.now(),
+        "off",
+        "Увага! За 15 хвилин вимкнуть світло"
       );
       notifyStatus.textContent = ok
-        ? "Надіслано — перевірте шторку сповіщень зверху."
+        ? "Надіслано тест вимкнення — перевірте звук та шторку сповіщень."
+        : "Не вдалося надіслати (перевірте дозвіл на сповіщення у налаштуваннях телефону).";
+    };
+
+    document.getElementById("btnTestNotifyOn").onclick = async () => {
+      notifyStatus.textContent = "Надсилаємо тест увімкнення (звук + голос)...";
+      const ok = await showSystemNotification(
+        "Попередження про увімкнення",
+        `Тест для підчерги ${selectedQueue}: орієнтовне увімкнення через 15 хв`,
+        "test_on_" + Date.now(),
+        "on",
+        "За 15 хвилин увімкнуть світло"
+      );
+      notifyStatus.textContent = ok
+        ? "Надіслано тест увімкнення — перевірте звук та шторку сповіщень."
         : "Не вдалося надіслати (перевірте дозвіл на сповіщення у налаштуваннях телефону).";
     };
 
     optAutoRefresh.onchange = () => {
       settings.autoRefresh = optAutoRefresh.checked;
+      saveSettings();
+    };
+
+    optVoiceEnabled.onchange = () => {
+      settings.voiceEnabled = optVoiceEnabled.checked;
       saveSettings();
     };
 
@@ -2307,6 +2522,7 @@
       settings = loadSettings();
       savedAddresses = [];
       activeAddressId = "";
+      expandedAddrSettingsId = "";
       sentNotifs = {};
       changelogEntries = [];
       changedSlotIndices = new Set();
