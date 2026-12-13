@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -18,7 +19,6 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
-import android.speech.tts.TextToSpeech
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -33,25 +33,133 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    private var fgMediaPlayer: MediaPlayer? = null
 
     companion object {
-        const val CHANNEL_OFF = "gpv_off_v6"
-        const val CHANNEL_ON = "gpv_on_v6"
-        const val CHANNEL_INFO = "gpv_info_v6"
+        const val CHANNEL_OFF = "gpv_off_v7"
+        const val CHANNEL_ON = "gpv_on_v7"
+        const val CHANNEL_INFO = "gpv_info_v7"
+
+        private var bgMediaPlayer: MediaPlayer? = null
 
         fun channelIdForKind(kind: String): String = when (kind) {
             "off" -> CHANNEL_OFF
             "on" -> CHANNEL_ON
             else -> CHANNEL_INFO
+        }
+
+        fun resolveVoiceResId(context: Context, voiceKey: String): Int {
+            val cleanKey = voiceKey.trim().lowercase()
+            if (cleanKey.isEmpty()) return 0
+
+            val candidateNames = when {
+                cleanKey.startsWith("off_") -> {
+                    val suffix = cleanKey.removePrefix("off_")
+                    val exactMins = suffix.toIntOrNull()
+                    if (exactMins != null) {
+                        val bucket = when {
+                            exactMins <= 12 -> 10
+                            exactMins <= 22 -> 15
+                            exactMins <= 45 -> 30
+                            else -> 60
+                        }
+                        listOf("voice_off_${exactMins}", "voice_off_${bucket}", "voice_off_soon")
+                    } else {
+                        listOf("voice_off_${suffix}", "voice_off_soon")
+                    }
+                }
+                cleanKey.startsWith("on_") -> {
+                    val suffix = cleanKey.removePrefix("on_")
+                    val exactMins = suffix.toIntOrNull()
+                    if (exactMins != null) {
+                        val bucket = when {
+                            exactMins <= 12 -> 10
+                            exactMins <= 22 -> 15
+                            exactMins <= 45 -> 30
+                            else -> 60
+                        }
+                        listOf("voice_on_${exactMins}", "voice_on_${bucket}", "voice_on_soon")
+                    } else {
+                        listOf("voice_on_${suffix}", "voice_on_soon")
+                    }
+                }
+                cleanKey == "changed" || cleanKey == "schedule_changed" ->
+                    listOf("voice_schedule_changed")
+                cleanKey == "tomorrow" || cleanKey == "tomorrow_added" ->
+                    listOf("voice_tomorrow_added")
+                cleanKey == "planned_work" || cleanKey == "planned" ->
+                    listOf("voice_planned_work", "voice_work_updated")
+                cleanKey == "emergency_work" || cleanKey == "emergency" ->
+                    listOf("voice_emergency_work", "voice_work_updated")
+                cleanKey == "work_updated" || cleanKey == "works" ->
+                    listOf("voice_work_updated", "voice_planned_work")
+                else ->
+                    listOf(cleanKey.removeSuffix(".mp3"), cleanKey.removeSuffix(".wav"))
+            }
+
+            val res = context.resources
+            val pkg = context.packageName
+            for (resName in candidateNames) {
+                val id = res.getIdentifier(resName, "raw", pkg)
+                if (id != 0) return id
+            }
+            return 0
+        }
+
+        fun playVoiceClip(context: Context, voiceKey: String, isForeground: Boolean = false) {
+            if (voiceKey.isBlank()) return
+            try {
+                val appCtx = context.applicationContext
+                val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                if (am != null && am.ringerMode == AudioManager.RINGER_MODE_SILENT) return
+
+                val resId = resolveVoiceResId(appCtx, voiceKey)
+                if (resId == 0) return
+
+                val delayMs = if (isForeground) 650L else 850L
+                Handler(Looper.getMainLooper()).postDelayed({
+                    try {
+                        if (isForeground) {
+                            fgMediaPlayer?.release()
+                            fgMediaPlayer = null
+                        } else {
+                            bgMediaPlayer?.release()
+                            bgMediaPlayer = null
+                        }
+
+                        val mp = MediaPlayer.create(appCtx, resId) ?: return@postDelayed
+                        mp.setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_ALARM)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build()
+                        )
+                        mp.setVolume(1.0f, 1.0f)
+                        mp.setOnCompletionListener { player ->
+                            try {
+                                player.release()
+                            } catch (_: Exception) {
+                            }
+                            if (isForeground && fgMediaPlayer === player) fgMediaPlayer = null
+                            if (!isForeground && bgMediaPlayer === player) bgMediaPlayer = null
+                        }
+                        if (isForeground) {
+                            fgMediaPlayer = mp
+                        } else {
+                            bgMediaPlayer = mp
+                        }
+                        mp.start()
+                    } catch (_: Exception) {
+                    }
+                }, delayMs)
+            } catch (_: Exception) {
+            }
         }
 
         private fun generateToneWavBytes(freqs: DoubleArray, noteMs: Int): ByteArray {
@@ -110,9 +218,9 @@ class MainActivity : AppCompatActivity() {
                 val dir = File(context.cacheDir, "tones")
                 if (!dir.exists()) dir.mkdirs()
                 val fileName = when (kind) {
-                    "off" -> "tone_off_v6.wav"
-                    "on" -> "tone_on_v6.wav"
-                    else -> "tone_info_v6.wav"
+                    "off" -> "tone_off_v7.wav"
+                    "on" -> "tone_on_v7.wav"
+                    else -> "tone_info_v7.wav"
                 }
                 val file = File(dir, fileName)
                 if (!file.exists() || file.length() == 0L) {
@@ -174,74 +282,6 @@ class MainActivity : AppCompatActivity() {
             nm.createNotificationChannel(onChannel)
             nm.createNotificationChannel(infoChannel)
         }
-
-        fun speakBackgroundText(context: Context, speechText: String) {
-            if (speechText.isBlank()) return
-            try {
-                val appCtx = context.applicationContext
-                val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-                if (am != null && am.ringerMode == AudioManager.RINGER_MODE_SILENT) return
-
-                var engine: TextToSpeech? = null
-                engine = TextToSpeech(appCtx) { status ->
-                    if (status == TextToSpeech.SUCCESS) {
-                        try {
-                            configureUkrainianVoice(engine)
-                            val params = Bundle().apply {
-                                putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
-                                putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
-                            }
-                            Handler(Looper.getMainLooper()).postDelayed({
-                                try {
-                                    engine?.speak(
-                                        speechText,
-                                        TextToSpeech.QUEUE_FLUSH,
-                                        params,
-                                        "gpv_bg_${System.currentTimeMillis()}"
-                                    )
-                                } catch (_: Exception) {
-                                }
-                            }, 900L)
-
-                            Handler(Looper.getMainLooper()).postDelayed({
-                                try {
-                                    engine?.stop()
-                                    engine?.shutdown()
-                                } catch (_: Exception) {
-                                }
-                            }, 9000L)
-                        } catch (_: Exception) {
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-            }
-        }
-
-        fun configureUkrainianVoice(engine: TextToSpeech?) {
-            if (engine == null) return
-            val audioAttrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build()
-            engine.setAudioAttributes(audioAttrs)
-            engine.setSpeechRate(0.98f)
-            engine.setPitch(1.0f)
-
-            val ukUa = Locale("uk", "UA")
-            val res1 = engine.setLanguage(ukUa)
-            if (res1 == TextToSpeech.LANG_MISSING_DATA || res1 == TextToSpeech.LANG_NOT_SUPPORTED) {
-                val ukOnly = Locale("uk")
-                val res2 = engine.setLanguage(ukOnly)
-                if (res2 == TextToSpeech.LANG_MISSING_DATA || res2 == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    val ruFallback = Locale("ru", "RU")
-                    val res3 = engine.setLanguage(ruFallback)
-                    if (res3 == TextToSpeech.LANG_MISSING_DATA || res3 == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        engine.language = Locale.getDefault()
-                    }
-                }
-            }
-        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -249,7 +289,6 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        initTts()
         ensureNotificationChannels(applicationContext)
         requestNotificationPermissionIfNeeded()
         MinuteCheckReceiver.scheduleNext(applicationContext, 10_000L)
@@ -283,49 +322,12 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl("file:///android_asset/index.html")
     }
 
-    private fun initTts() {
-        try {
-            tts = TextToSpeech(applicationContext) { status ->
-                if (status == TextToSpeech.SUCCESS) {
-                    configureUkrainianVoice(tts)
-                    ttsReady = true
-                }
-            }
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun speakNow(speechText: String) {
-        if (speechText.isBlank()) return
-        if (tts != null && ttsReady) {
-            try {
-                configureUkrainianVoice(tts)
-                val params = Bundle().apply {
-                    putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
-                    putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
-                }
-                Handler(Looper.getMainLooper()).postDelayed({
-                    try {
-                        tts?.speak(
-                            speechText,
-                            TextToSpeech.QUEUE_FLUSH,
-                            params,
-                            "gpv_fg_${System.currentTimeMillis()}"
-                        )
-                    } catch (_: Exception) {
-                    }
-                }, 850L)
-                return
-            } catch (_: Exception) {
-            }
-        }
-        speakBackgroundText(applicationContext, speechText)
-    }
-
     override fun onDestroy() {
         try {
-            tts?.stop()
-            tts?.shutdown()
+            fgMediaPlayer?.release()
+            fgMediaPlayer = null
+            bgMediaPlayer?.release()
+            bgMediaPlayer = null
         } catch (_: Exception) {
         }
         super.onDestroy()
@@ -470,8 +472,8 @@ class MainActivity : AppCompatActivity() {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.notify((System.currentTimeMillis() % 100000).toInt(), notif)
 
-            runOnUiThread {
-                speakNow(speechText)
+            if (speechText.isNotBlank()) {
+                playVoiceClip(ctx.applicationContext, speechText, isForeground = true)
             }
         }
 
