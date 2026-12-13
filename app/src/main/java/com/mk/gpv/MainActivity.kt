@@ -92,10 +92,10 @@ class MainActivity : AppCompatActivity() {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val channel = NotificationChannel(
                 CHANNEL_ALERTS,
-                "Сповіщення ГПВ Миколаїв",
+                "Сповіщення ГПВ Миколаїв Обл-Енерго",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Зміни графіка, аварійні та заплановані відключення"
+                description = "Зміни графіка, попередження, аварійні та заплановані відключення"
                 enableVibration(true)
             }
             nm.createNotificationChannel(channel)
@@ -106,6 +106,18 @@ class MainActivity : AppCompatActivity() {
         try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun sharePlainText(text: String) {
+        try {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            val chooser = Intent.createChooser(sendIntent, "Поділитися графіком")
+            startActivity(chooser)
         } catch (_: Exception) {
         }
     }
@@ -157,6 +169,11 @@ class MainActivity : AppCompatActivity() {
 
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.notify((System.currentTimeMillis() % 100000).toInt(), notif)
+        }
+
+        @JavascriptInterface
+        fun shareText(text: String) {
+            runOnUiThread { sharePlainText(text) }
         }
 
         @JavascriptInterface
