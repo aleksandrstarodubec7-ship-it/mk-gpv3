@@ -220,7 +220,6 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 }
             }
 
-            // Порівнюємо лише актуальні та майбутні слоти починаючи з поточного (nowSlotIdx..47)
             val nowSlotIdx = (cal.get(Calendar.HOUR_OF_DAY) * 2 + if (cal.get(Calendar.MINUTE) >= 30) 1 else 0)
                 .coerceIn(0, 47)
 
@@ -395,7 +394,6 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                                 slots[idx] = "planned"
                             }
                         }
-                        // «Жовті» 30-хвилинні слоти враховані всередині інтервалу на початку та в кінці
                         if (startSlot in 0 until 48) {
                             slots[startSlot] = "yellow"
                         }
@@ -581,7 +579,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         }
 
         val appCtx = context.applicationContext
-        MonitorForegroundService.start(appCtx)
+        BgMonitorService.start(appCtx)
 
         val pendingResult = goAsync()
         bgExecutor.execute {
