@@ -141,6 +141,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
 
         val fallbackQueue = cfg.optString("queue", "4.1").ifBlank { "4.1" }
         val quietNow = isQuietTime(cfg)
+        val voiceEnabled = cfg.optBoolean("voiceEnabled", true)
         val addresses = parseAddresses(cfg)
 
         val activeQueues = LinkedHashMap<String, String>()
@@ -228,11 +229,14 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 val prevSigKey = "last_today_sig_$queue"
                 val prevSig = prefs.getString(prevSigKey, null)
                 if (prevSig != null && prevSig != sigToday && !quietNow) {
+                    val speech = if (voiceEnabled) "Увага! Змінився графік відключень для підчерги $queue" else ""
                     sendPush(
                         ctx,
                         "Зміна по вашій підгрупі",
                         "Оновлено графік відключень для підчерги $queue$labelSuffix",
-                        2000 + (queue.hashCode() and 0xFF)
+                        2000 + (queue.hashCode() and 0xFF),
+                        "all",
+                        speech
                     )
                 }
                 prefs.edit().putString(prevSigKey, sigToday).apply()
@@ -244,18 +248,21 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     if (prevTm != tmSig) {
                         prefs.edit().putString(prevTmKey, tmSig).apply()
                         if (!quietNow) {
+                            val speech = if (voiceEnabled) "Оприлюднено графік на завтра для підчерги $queue" else ""
                             sendPush(
                                 ctx,
                                 "Додано графік на завтра",
                                 "Оприлюднено графік відключень на завтра для підчерги $queue$labelSuffix",
-                                2300 + (queue.hashCode() and 0xFF)
+                                2300 + (queue.hashCode() and 0xFF),
+                                "all",
+                                speech
                             )
                         }
                     }
                 }
 
                 if (!quietNow) {
-                    checkUpcomingWarningsForQueue(ctx, cfg, prefs, queue, labelSuffix, todaySlots, todayKey, addresses)
+                    checkUpcomingWarningsForQueue(ctx, cfg, prefs, queue, labelSuffix, todaySlots, todayKey, addresses, voiceEnabled)
                 }
             }
         }
@@ -266,14 +273,14 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 if (addr.domId <= 0 || checkedDoms.contains(addr.domId)) continue
                 if (!isAddressActiveNow(addr, "works")) continue
                 checkedDoms.add(addr.domId)
-                checkWorksForHouse(ctx, prefs, addr.domId, addr.branchId, addr.tabName, quietNow)
+                checkWorksForHouse(ctx, prefs, addr.domId, addr.branchId, addr.tabName, quietNow, voiceEnabled)
             }
         } else {
             val domId = cfg.optString("domId", "").toIntOrNull() ?: 0
             if (domId > 0) {
                 val branchId = cfg.optString("branchId", "").toIntOrNull() ?: 0
                 val label = cfg.optString("addrLabel", "")
-                checkWorksForHouse(ctx, prefs, domId, branchId, label, quietNow)
+                checkWorksForHouse(ctx, prefs, domId, branchId, label, quietNow, voiceEnabled)
             }
         }
     }
@@ -286,7 +293,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         labelSuffix: String,
         todaySlots: List<String>,
         todayKey: String,
-        addresses: List<AddressRule>
+        addresses: List<AddressRule>,
+        voiceEnabled: Boolean
     ) {
         val matchingAddrs = addresses.filter { it.gpv == queue }
 
@@ -344,11 +352,14 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             val sentKey = "sent_warn_off_${todayKey}_${queue}_$nextIdx"
             if (!prefs.getBoolean(sentKey, false)) {
                 prefs.edit().putBoolean(sentKey, true).apply()
+                val speech = if (voiceEnabled) "Увага! За $minsLeft хвилин вимкнуть світло" else ""
                 sendPush(
                     ctx,
                     "Попередження про вимкнення",
                     "Підчерга $queue$labelSuffix: орієнтовне вимкнення о $timeStr (через ~$minsLeft хв)",
-                    3000 + ((queue.hashCode() + nextIdx) and 0xFF)
+                    3000 + ((queue.hashCode() + nextIdx) and 0xFF),
+                    "off",
+                    speech
                 )
             }
         }
@@ -357,11 +368,14 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             val sentKey = "sent_warn_on_${todayKey}_${queue}_$nextIdx"
             if (!prefs.getBoolean(sentKey, false)) {
                 prefs.edit().putBoolean(sentKey, true).apply()
+                val speech = if (voiceEnabled) "За $minsLeft хвилин увімкнуть світло" else ""
                 sendPush(
                     ctx,
                     "Попередження про увімкнення",
                     "Підчерга $queue$labelSuffix: орієнтовне увімкнення о $timeStr (через ~$minsLeft хв)",
-                    3300 + ((queue.hashCode() + nextIdx) and 0xFF)
+                    3300 + ((queue.hashCode() + nextIdx) and 0xFF),
+                    "on",
+                    speech
                 )
             }
         }
@@ -373,7 +387,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         domId: Int,
         branchId: Int,
         addrLabel: String,
-        quietNow: Boolean
+        quietNow: Boolean,
+        voiceEnabled: Boolean
     ) {
         val calStart = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)
@@ -436,7 +451,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         val prevEmergKey = "last_work_emerg_$domId"
         val prevEmergSig = prefs.getString(prevEmergKey, "") ?: ""
         if (curEmergSig.isNotEmpty() && curEmergSig != prevEmergSig && !quietNow) {
-            sendPush(ctx, "Зміна по АВАРІЙНИМ роботам", firstEmergMsg, 2600 + (domId and 0xFF))
+            val speech = if (voiceEnabled) "Увага! Зафіксовано аварійні роботи за вашою адресою" else ""
+            sendPush(ctx, "Зміна по АВАРІЙНИМ роботам", firstEmergMsg, 2600 + (domId and 0xFF), "off", speech)
         }
         prefs.edit().putString(prevEmergKey, curEmergSig).apply()
 
@@ -444,7 +460,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         val prevPlannedKey = "last_work_planned_$domId"
         val prevPlannedSig = prefs.getString(prevPlannedKey, "") ?: ""
         if (curPlannedSig.isNotEmpty() && curPlannedSig != prevPlannedSig && !quietNow) {
-            sendPush(ctx, "Зміна по ЗАПЛАНОВАНИМ роботам", firstPlannedMsg, 2900 + (domId and 0xFF))
+            val speech = if (voiceEnabled) "Оновлено інформацію про заплановані роботи за адресою" else ""
+            sendPush(ctx, "Зміна по ЗАПЛАНОВАНИМ роботам", firstPlannedMsg, 2900 + (domId and 0xFF), "off", speech)
         }
         prefs.edit().putString(prevPlannedKey, curPlannedSig).apply()
     }
@@ -563,7 +580,14 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun sendPush(ctx: Context, title: String, body: String, notifId: Int) {
+    private fun sendPush(
+        ctx: Context,
+        title: String,
+        body: String,
+        notifId: Int,
+        kind: String = "all",
+        speechText: String = ""
+    ) {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -571,7 +595,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 "Сповіщення ГПВ Миколаїв Обл-Енерго",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Зміни графіка, попередження, аварійні та заплановані відключення"
+                description = "Зміни графіка, голосові попередження, аварійні та заплановані відключення"
                 enableVibration(true)
             }
             nm.createNotificationChannel(channel)
@@ -598,5 +622,6 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             .build()
 
         nm.notify(notifId, notification)
+        MainActivity.playEventSoundAndVoice(ctx, kind, speechText)
     }
 }
