@@ -1,7 +1,6 @@
 package com.mk.gpv
 
 import android.app.AlarmManager
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -235,7 +234,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                         "Зміна по вашій підгрупі",
                         "Оновлено графік відключень для підчерги $queue$labelSuffix",
                         2000 + (queue.hashCode() and 0xFF),
-                        "all",
+                        "info",
                         speech
                     )
                 }
@@ -254,7 +253,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                                 "Додано графік на завтра",
                                 "Оприлюднено графік відключень на завтра для підчерги $queue$labelSuffix",
                                 2300 + (queue.hashCode() and 0xFF),
-                                "all",
+                                "info",
                                 speech
                             )
                         }
@@ -585,21 +584,12 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         title: String,
         body: String,
         notifId: Int,
-        kind: String = "all",
+        kind: String = "info",
         speechText: String = ""
     ) {
+        MainActivity.ensureNotificationChannels(ctx.applicationContext)
+        val channelId = MainActivity.channelIdForKind(kind)
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                MainActivity.CHANNEL_ALERTS,
-                "Сповіщення ГПВ Миколаїв Обл-Енерго",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Зміни графіка, голосові попередження, аварійні та заплановані відключення"
-                enableVibration(true)
-            }
-            nm.createNotificationChannel(channel)
-        }
 
         val openIntent = Intent(ctx, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -611,7 +601,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(ctx, MainActivity.CHANNEL_ALERTS)
+        val notification = NotificationCompat.Builder(ctx, channelId)
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentTitle(title)
             .setContentText(body)
@@ -622,6 +612,6 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             .build()
 
         nm.notify(notifId, notification)
-        MainActivity.playEventSoundAndVoice(ctx, kind, speechText)
+        MainActivity.speakBackgroundText(ctx.applicationContext, speechText)
     }
 }
