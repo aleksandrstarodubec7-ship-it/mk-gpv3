@@ -101,82 +101,220 @@
       outline: none;
     }
     select:focus, input[type="time"]:focus, input[type="text"]:focus { border-color: var(--accent); }
-    select:disabled, input[type="time"]:disabled, input[type="text"]:disabled { opacity: 0.45; cursor: not-allowed; }
-    button { cursor: pointer; font-weight: 600; transition: opacity 0.15s; }
-    button:hover:not(:disabled) { opacity: 0.9; }
+    select:disabled, input[type="time"]:disabled, input[type="text"]:disabled { opacity: 0.4; cursor: not-allowed; }
+    button { cursor: pointer; font-weight: 600; transition: opacity 0.15s, transform 0.1s; }
+    button:hover:not(:disabled) { opacity: 0.92; }
+    button:active:not(:disabled) { transform: scale(0.98); }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-primary { background: var(--accent); color: #0f172a; font-weight: 700; border: none; }
     .btn-ghost { background: var(--card-2); color: var(--text); font-size: 0.84rem; height: 34px; padding: 0 11px; }
+    .btn-share-highlight {
+      background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+      color: #ffffff;
+      border: 1px solid #7dd3fc;
+      font-size: 0.88rem;
+      font-weight: 800;
+      height: 38px;
+      padding: 0 15px;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.45);
+    }
     .btn-danger {
       background: rgba(239, 68, 68, 0.16);
       color: #fca5a5;
       border: 1px solid rgba(239, 68, 68, 0.35);
       font-size: 0.8rem;
-      height: 30px;
-      padding: 0 9px;
+      height: 32px;
+      padding: 0 10px;
     }
-    .addr-result {
-      margin-top: 12px;
-      padding: 12px 14px;
+
+    /* Зелено-червоні тумблери */
+    .toggle-switch {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      width: 52px;
+      height: 28px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+      position: absolute;
+    }
+    .toggle-slider {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: #dc2626;
+      border: 1px solid #f87171;
+      box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.35), 0 0 8px rgba(220, 38, 38, 0.35);
+      transition: background 0.2s, border-color 0.2s, box-shadow 0.2s;
+    }
+    .toggle-slider::before {
+      content: "";
+      position: absolute;
+      height: 20px;
+      width: 20px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
+      transition: transform 0.2s;
+    }
+    .toggle-switch input:checked + .toggle-slider {
+      background: #16a34a;
+      border-color: #4ade80;
+      box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.2), 0 0 10px rgba(34, 197, 94, 0.45);
+    }
+    .toggle-switch input:checked + .toggle-slider::before {
+      transform: translateX(24px);
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 14px;
       border-radius: 12px;
       background: var(--card-2);
       border: 1px solid var(--border);
-      display: none;
+    }
+    .toggle-row-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .toggle-label-main {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .toggle-state-pill {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .toggle-state-pill.on {
+      background: rgba(34, 197, 94, 0.2);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.45);
+    }
+    .toggle-state-pill.off {
+      background: rgba(220, 38, 38, 0.22);
+      color: #fca5a5;
+      border: 1px solid rgba(220, 38, 38, 0.45);
+    }
+    .inline-select {
+      height: 34px;
+      padding: 0 10px;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    /* Вкладки адрес */
+    .addr-tabs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .addr-tab-btn {
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 10px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.88rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .addr-tab-btn.active {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+    }
+    .addr-tab-btn.disabled-tab {
+      opacity: 0.55;
+    }
+    .tab-status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .tab-status-dot.on { background: #22c55e; }
+    .tab-status-dot.off { background: #ef4444; }
+
+    .addr-tab-panel {
+      margin-top: 12px;
+      padding: 14px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .addr-tab-header {
+      display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 10px;
     }
-    .addr-result.show { display: flex; }
+    .addr-tab-meta {
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
     .queue-tags { display: flex; flex-wrap: wrap; gap: 8px; }
     .q-tag {
       padding: 4px 10px;
       border-radius: 8px;
-      font-size: 0.84rem;
-      font-weight: 600;
+      font-size: 0.82rem;
+      font-weight: 700;
       background: rgba(56, 189, 248, 0.16);
       color: var(--accent);
     }
-    .saved-addresses-list {
+    .sub-settings-box {
       display: flex;
       flex-direction: column;
       gap: 10px;
-      margin-top: 8px;
-    }
-    .addr-profile-card {
-      padding: 12px 14px;
+      padding: 12px;
       border-radius: 12px;
-      background: var(--card-2);
+      background: rgba(30, 41, 59, 0.75);
       border: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
     }
-    .addr-profile-card.active {
-      border-color: var(--accent);
-      background: rgba(56, 189, 248, 0.08);
+    .sub-settings-box.muted-disabled {
+      opacity: 0.45;
+      pointer-events: none;
     }
-    .addr-profile-top {
+    .sub-settings-title {
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .interval-inputs {
       display: flex;
       flex-wrap: wrap;
-      justify-content: space-between;
       align-items: center;
       gap: 8px;
+      font-size: 0.85rem;
+      color: var(--muted);
     }
-    .addr-profile-controls {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 8px;
-      align-items: end;
+    .interval-inputs input[type="time"] {
+      height: 34px;
+      padding: 0 10px;
+      font-weight: 700;
     }
-    .addr-profile-toggles {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 14px;
-      font-size: 0.84rem;
-      color: #e2e8f0;
-    }
-    .saved-chip-btn { background: none; border: none; height: auto; padding: 0; color: inherit; font-weight: 600; }
+
     .queues-bar { display: flex; flex-wrap: wrap; gap: 8px; }
     .q-btn {
       height: 36px;
@@ -322,32 +460,6 @@
     .settings-panel { display: none; }
     .settings-panel.open { display: block; }
     .settings-grid { display: flex; flex-direction: column; gap: 12px; }
-    .check-row { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; cursor: pointer; }
-    .check-row input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
-    .quiet-box {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 12px 14px;
-      border-radius: 12px;
-      background: var(--card-2);
-      border: 1px solid var(--border);
-    }
-    .quiet-times {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      font-size: 0.86rem;
-      color: var(--muted);
-    }
-    .quiet-times input[type="time"] {
-      height: 36px;
-      padding: 0 10px;
-      font-weight: 600;
-    }
     .log-list {
       display: flex;
       flex-direction: column;
@@ -444,15 +556,24 @@
       </div>
     </div>
 
+    <div class="card" id="addressTabsCard" style="display: none;">
+      <div class="card-top" style="margin-bottom: 10px;">
+        <div class="card-title">📍 Мої адреси</div>
+        <button class="btn-ghost" id="btnAddNewAddressTab">+ Додати адресу</button>
+      </div>
+      <div class="addr-tabs-bar" id="addrTabsBar"></div>
+      <div id="activeAddrTabPanel"></div>
+    </div>
+
     <div class="card settings-panel" id="settingsPanel">
       <div class="card-top">
-        <div class="card-title">Додати адресу та налаштувати сповіщення</div>
+        <div class="card-title">Додати адресу або обрати підчергу</div>
         <button class="btn-danger" id="btnResetAll">Скинути дані</button>
       </div>
 
       <div class="addr-grid">
         <div class="field">
-          <label for="inpAddrLabel">Назва адреси (наприклад, Дім, Робота)</label>
+          <label for="inpAddrLabel">Назва вкладки (наприклад, Дім, Робота)</label>
           <input type="text" id="inpAddrLabel" placeholder="Дім" maxlength="32" />
         </div>
         <div class="field">
@@ -478,77 +599,43 @@
         <span id="addrStatus" style="font-size: 0.85rem; color: var(--muted);"></span>
       </div>
 
-      <div class="addr-result" id="addrResult">
-        <div id="addrText" style="font-size: 0.92rem; font-weight: 600;"></div>
-        <div class="queue-tags" id="queueTags"></div>
-      </div>
-
-      <div id="savedSection" style="margin-top: 14px; display: none;">
-        <div style="font-size: 0.82rem; color: var(--muted); margin-bottom: 6px;">Збережені адреси та їхні індивідуальні налаштування:</div>
-        <div class="saved-addresses-list" id="savedList"></div>
-      </div>
-
       <hr class="section-divider" />
 
-      <div class="card-title" style="margin-bottom: 10px;">Підчерга ГПВ</div>
+      <div class="card-title" style="margin-bottom: 10px;">Підчерга ГПВ (вручну)</div>
       <div class="queues-bar" id="queuesBar"></div>
 
       <hr class="section-divider" />
 
       <div class="card-top">
-        <div class="card-title" style="margin-bottom: 0;">Попередження про вимкнення та увімкнення</div>
+        <div class="card-title" style="margin-bottom: 0;">Загальні параметри роботи</div>
         <button class="btn-ghost" id="btnTestNotify">🔔 Тест сповіщення</button>
       </div>
 
       <div class="settings-grid">
-        <label class="check-row">
-          <input type="checkbox" id="optAutoRefresh" checked />
-          <span>Автооновлення щохвилини (у фоні та додатку)</span>
-        </label>
-
-        <div class="quiet-box">
-          <label class="check-row">
-            <input type="checkbox" id="optWarnOffEnabled" checked />
-            <span>Попереджати про вимкнення світла</span>
-          </label>
-          <div class="quiet-times">
-            <span>За</span>
-            <select id="selWarnOffMins">
-              <option value="10">10 хв</option>
-              <option value="15" selected>15 хв</option>
-              <option value="30">30 хв</option>
-              <option value="60">60 хв</option>
-            </select>
+        <div class="toggle-row">
+          <div class="toggle-row-left">
+            <span class="toggle-label-main">Автооновлення щохвилини (у фоні та додатку)</span>
           </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="optAutoRefresh" checked />
+            <span class="toggle-slider"></span>
+          </label>
         </div>
 
-        <div class="quiet-box">
-          <label class="check-row">
-            <input type="checkbox" id="optWarnOnEnabled" checked />
-            <span>Попереджати про увімкнення світла</span>
-          </label>
-          <div class="quiet-times">
-            <span>За</span>
-            <select id="selWarnOnMins">
-              <option value="10">10 хв</option>
-              <option value="15" selected>15 хв</option>
-              <option value="30">30 хв</option>
-              <option value="60">60 хв</option>
-            </select>
+        <div class="toggle-row">
+          <div class="toggle-row-left">
+            <span class="toggle-label-main">🔕 Тихий режим (під час сну)</span>
+            <div class="interval-inputs">
+              <span>З</span>
+              <input type="time" id="inpQuietStart" value="22:00" />
+              <span>до</span>
+              <input type="time" id="inpQuietEnd" value="08:00" />
+            </div>
           </div>
-        </div>
-
-        <div class="quiet-box">
-          <label class="check-row">
+          <label class="toggle-switch">
             <input type="checkbox" id="optQuietEnabled" />
-            <span>🔕 Тихий режим (під час сну)</span>
+            <span class="toggle-slider"></span>
           </label>
-          <div class="quiet-times">
-            <span>З</span>
-            <input type="time" id="inpQuietStart" value="22:00" />
-            <span>до</span>
-            <input type="time" id="inpQuietEnd" value="08:00" />
-          </div>
         </div>
       </div>
       <div id="notifyStatus" style="margin-top: 8px; font-size: 0.82rem; color: var(--muted);"></div>
@@ -580,7 +667,7 @@
           <button class="day-tab active" id="tabToday">Сьогодні</button>
           <button class="day-tab" id="tabTomorrow" disabled>Завтра (очікується)</button>
         </div>
-        <button class="btn-ghost" id="btnShareSchedule">📤 Поділитися графіком</button>
+        <button class="btn-share-highlight" id="btnShareSchedule">📤 Поділитися графіком</button>
       </div>
       <div class="slots-grid" id="slotsGrid"></div>
       <div class="legend">
@@ -622,6 +709,7 @@
 
     const STORAGE_KEYS = {
       queue: "mk_selected_queue_v3",
+      activeAddrId: "mk_active_addr_id_v3",
       userConfirmedChoice: "mk_user_confirmed_choice_v3",
       schedule: "mk_cached_schedule_live_v3",
       fullScheduleMap: "mk_full_schedule_map_v3",
@@ -635,6 +723,7 @@
 
     let settings = loadSettings();
     let savedAddresses = loadSavedAddresses();
+    let activeAddressId = localStorage.getItem(STORAGE_KEYS.activeAddrId) || (savedAddresses[0] ? savedAddresses[0].id : "");
     let sentNotifs = loadSentNotifs();
     let changelogEntries = loadChangelog();
     let selectedQueue = localStorage.getItem(STORAGE_KEYS.queue) || "4.1";
@@ -651,9 +740,6 @@
     const inpAddrLabel = document.getElementById("inpAddrLabel");
     const btnFindQueue = document.getElementById("btnFindQueue");
     const addrStatus = document.getElementById("addrStatus");
-    const addrResult = document.getElementById("addrResult");
-    const addrText = document.getElementById("addrText");
-    const queueTags = document.getElementById("queueTags");
     const notifyStatus = document.getElementById("notifyStatus");
 
     function loadJsonStorage(key, fallback) {
@@ -675,10 +761,6 @@
       return Object.assign(
         {
           autoRefresh: true,
-          warnOffEnabled: true,
-          warnOffMins: 15,
-          warnOnEnabled: true,
-          warnOnMins: 15,
           quietEnabled: false,
           quietStart: "22:00",
           quietEnd: "08:00"
@@ -693,10 +775,12 @@
     }
 
     function normalizeAddressProfile(raw, idx) {
+      const tabName = String(raw.tabName || raw.customTag || "").trim() || `Адреса ${idx + 1}`;
       return Object.assign(
         {
-          id: raw.domId || `addr_${idx}_${Date.now()}`,
-          label: raw.label || `Адреса ${idx + 1}`,
+          id: raw.id || raw.domId || `addr_${idx}_${Date.now()}`,
+          tabName,
+          label: raw.label || tabName,
           branchId: raw.branchId || "",
           domId: raw.domId || "",
           settlement: raw.settlement || "",
@@ -705,14 +789,18 @@
           gpv: raw.gpv || "",
           sgav: raw.sgav || "",
           gav: raw.gav || "",
-          deliveryMode: raw.deliveryMode || "all",
+          tabEnabled: raw.tabEnabled !== false,
+          useInterval: Boolean(raw.useInterval),
           intervalStart: raw.intervalStart || "08:30",
           intervalEnd: raw.intervalEnd || "17:30",
-          notifyOff: raw.notifyOff !== false,
-          notifyOn: raw.notifyOn !== false,
+          warnOffEnabled: raw.warnOffEnabled !== false,
+          warnOffMins: Number(raw.warnOffMins) || 15,
+          warnOnEnabled: raw.warnOnEnabled !== false,
+          warnOnMins: Number(raw.warnOnMins) || 15,
           notifyWorks: raw.notifyWorks !== false
         },
-        raw
+        raw,
+        { tabName }
       );
     }
 
@@ -723,8 +811,17 @@
 
     function saveSavedAddresses() {
       saveJsonStorage(STORAGE_KEYS.addresses, savedAddresses);
-      renderSavedAddresses();
+      renderAddressTabsSection();
       syncConfigToAndroid();
+    }
+
+    function getCurrentAddressTab() {
+      if (!savedAddresses.length) return null;
+      const found = savedAddresses.find((a) => a.id === activeAddressId);
+      if (found) return found;
+      activeAddressId = savedAddresses[0].id;
+      localStorage.setItem(STORAGE_KEYS.activeAddrId, activeAddressId);
+      return savedAddresses[0];
     }
 
     function loadSentNotifs() {
@@ -789,25 +886,15 @@
       return curMins >= startMins || curMins <= endMins;
     }
 
-    function getActiveAddressForNow() {
-      const now = new Date();
-      const byQueue = savedAddresses.filter((a) => a.gpv === selectedQueue);
-      const pool = byQueue.length ? byQueue : savedAddresses;
-      const intervalMatch = pool.find((a) => a.deliveryMode === "interval" && isWithinTimeRange(a.intervalStart, a.intervalEnd, now));
-      if (intervalMatch) return intervalMatch;
-      const enabledMatch = pool.find((a) => a.deliveryMode !== "off");
-      return enabledMatch || pool[0] || null;
-    }
-
     function canDeliverForAddress(addr, kind) {
       if (!addr) return true;
-      if (addr.deliveryMode === "off") return false;
-      if (addr.deliveryMode === "interval" && !isWithinTimeRange(addr.intervalStart, addr.intervalEnd, new Date())) {
+      if (!addr.tabEnabled) return false;
+      if (addr.useInterval && !isWithinTimeRange(addr.intervalStart, addr.intervalEnd, new Date())) {
         return false;
       }
-      if (kind === "off" && addr.notifyOff === false) return false;
-      if (kind === "on" && addr.notifyOn === false) return false;
-      if (kind === "works" && addr.notifyWorks === false) return false;
+      if (kind === "off" && !addr.warnOffEnabled) return false;
+      if (kind === "on" && !addr.warnOnEnabled) return false;
+      if (kind === "works" && !addr.notifyWorks) return false;
       return true;
     }
 
@@ -823,20 +910,20 @@
     }
 
     function syncConfigToAndroid() {
-      const matchedAddr = getActiveAddressForNow();
+      const curAddr = getCurrentAddressTab();
       const payload = {
         queue: selectedQueue,
-        domId: matchedAddr ? String(matchedAddr.domId || "") : "",
-        branchId: matchedAddr ? String(matchedAddr.branchId || "") : "",
-        settlement: matchedAddr ? matchedAddr.settlement : "",
-        street: matchedAddr ? matchedAddr.street : "",
-        house: matchedAddr ? matchedAddr.house : "",
-        addrLabel: matchedAddr ? matchedAddr.label : "",
+        domId: curAddr ? String(curAddr.domId || "") : "",
+        branchId: curAddr ? String(curAddr.branchId || "") : "",
+        settlement: curAddr ? curAddr.settlement : "",
+        street: curAddr ? curAddr.street : "",
+        house: curAddr ? curAddr.house : "",
+        addrLabel: curAddr ? curAddr.tabName : "",
         autoRefresh: Boolean(settings.autoRefresh),
-        warnOffEnabled: Boolean(settings.warnOffEnabled),
-        warnOffMins: Number(settings.warnOffMins) || 15,
-        warnOnEnabled: Boolean(settings.warnOnEnabled),
-        warnOnMins: Number(settings.warnOnMins) || 15,
+        warnOffEnabled: curAddr ? Boolean(curAddr.warnOffEnabled) : true,
+        warnOffMins: curAddr ? (Number(curAddr.warnOffMins) || 15) : 15,
+        warnOnEnabled: curAddr ? Boolean(curAddr.warnOnEnabled) : true,
+        warnOnMins: curAddr ? (Number(curAddr.warnOnMins) || 15) : 15,
         quietEnabled: Boolean(settings.quietEnabled),
         quietStart: settings.quietStart || "22:00",
         quietEnd: settings.quietEnd || "08:00",
@@ -1009,144 +1096,193 @@
       return false;
     }
 
-    function renderSavedAddresses() {
-      const section = document.getElementById("savedSection");
-      const listEl = document.getElementById("savedList");
+    function createSwitchHtml(idAttr, checked) {
+      return `
+        <label class="toggle-switch">
+          <input type="checkbox" id="${idAttr}" ${checked ? "checked" : ""} />
+          <span class="toggle-slider"></span>
+        </label>
+      `;
+    }
+
+    function renderAddressTabsSection() {
+      const card = document.getElementById("addressTabsCard");
+      const tabsBar = document.getElementById("addrTabsBar");
+      const panelEl = document.getElementById("activeAddrTabPanel");
+
       if (!savedAddresses.length) {
-        section.style.display = "none";
+        card.style.display = "none";
         return;
       }
-      section.style.display = "block";
-      listEl.innerHTML = "";
 
+      card.style.display = "block";
+      const curTab = getCurrentAddressTab();
+      if (!curTab) return;
+
+      if (curTab.gpv && curTab.gpv !== selectedQueue) {
+        selectedQueue = curTab.gpv;
+        localStorage.setItem(STORAGE_KEYS.queue, selectedQueue);
+        renderQueueButtons();
+      }
+
+      tabsBar.innerHTML = "";
       savedAddresses.forEach((item, idx) => {
-        const card = document.createElement("div");
-        card.className = "addr-profile-card" + (item.gpv === selectedQueue ? " active" : "");
-
-        const top = document.createElement("div");
-        top.className = "addr-profile-top";
-
-        const selectBtn = document.createElement("button");
-        selectBtn.className = "saved-chip-btn";
-        selectBtn.textContent = `📍 ${item.label} — ${item.gpv || "—"}`;
-        selectBtn.onclick = () => {
+        const btn = document.createElement("button");
+        const isActive = item.id === curTab.id;
+        btn.className = `addr-tab-btn${isActive ? " active" : ""}${!item.tabEnabled ? " disabled-tab" : ""}`;
+        const labelText = item.tabName || `Адреса ${idx + 1}`;
+        const qSuffix = item.gpv ? ` (${item.gpv})` : "";
+        btn.innerHTML = `<span class="tab-status-dot ${item.tabEnabled ? "on" : "off"}"></span>${labelText}${qSuffix}`;
+        btn.onclick = () => {
+          activeAddressId = item.id;
+          localStorage.setItem(STORAGE_KEYS.activeAddrId, activeAddressId);
           if (item.gpv) {
             selectedQueue = item.gpv;
             localStorage.setItem(STORAGE_KEYS.queue, item.gpv);
+            changedSlotIndices = new Set();
           }
           markUserChoiceSaved();
-          showActiveAddressBanner(item);
           renderQueueButtons();
-          renderSavedAddresses();
-          closeSettingsAndGoHome();
-        };
-
-        const delBtn = document.createElement("button");
-        delBtn.className = "btn-danger";
-        delBtn.textContent = "Видалити";
-        delBtn.onclick = () => {
-          savedAddresses.splice(idx, 1);
-          saveSavedAddresses();
+          renderAddressTabsSection();
+          loadSchedule();
           loadWorks();
         };
-
-        top.appendChild(selectBtn);
-        top.appendChild(delBtn);
-
-        const controls = document.createElement("div");
-        controls.className = "addr-profile-controls";
-
-        const modeField = document.createElement("div");
-        modeField.className = "field";
-        const modeLbl = document.createElement("label");
-        modeLbl.textContent = "Режим сповіщень";
-        const modeSel = document.createElement("select");
-        modeSel.innerHTML = `
-          <option value="all">Разом по всіх адресах</option>
-          <option value="interval">За часовим інтервалом</option>
-          <option value="off">Вимкнено</option>
-        `;
-        modeSel.value = item.deliveryMode || "all";
-        modeSel.onchange = () => {
-          savedAddresses[idx].deliveryMode = modeSel.value;
-          saveSavedAddresses();
-        };
-        modeField.appendChild(modeLbl);
-        modeField.appendChild(modeSel);
-
-        const startField = document.createElement("div");
-        startField.className = "field";
-        const startLbl = document.createElement("label");
-        startLbl.textContent = "Інтервал з";
-        const startInp = document.createElement("input");
-        startInp.type = "time";
-        startInp.value = item.intervalStart || "08:30";
-        startInp.disabled = modeSel.value !== "interval";
-        startInp.onchange = () => {
-          savedAddresses[idx].intervalStart = startInp.value || "08:30";
-          saveSavedAddresses();
-        };
-        startField.appendChild(startLbl);
-        startField.appendChild(startInp);
-
-        const endField = document.createElement("div");
-        endField.className = "field";
-        const endLbl = document.createElement("label");
-        endLbl.textContent = "Інтервал до";
-        const endInp = document.createElement("input");
-        endInp.type = "time";
-        endInp.value = item.intervalEnd || "17:30";
-        endInp.disabled = modeSel.value !== "interval";
-        endInp.onchange = () => {
-          savedAddresses[idx].intervalEnd = endInp.value || "17:30";
-          saveSavedAddresses();
-        };
-        endField.appendChild(endLbl);
-        endField.appendChild(endInp);
-
-        controls.appendChild(modeField);
-        controls.appendChild(startField);
-        controls.appendChild(endField);
-
-        const toggles = document.createElement("div");
-        toggles.className = "addr-profile-toggles";
-
-        const makeToggle = (labelText, prop) => {
-          const lbl = document.createElement("label");
-          lbl.className = "check-row";
-          const cb = document.createElement("input");
-          cb.type = "checkbox";
-          cb.checked = savedAddresses[idx][prop] !== false;
-          cb.onchange = () => {
-            savedAddresses[idx][prop] = cb.checked;
-            saveSavedAddresses();
-          };
-          const sp = document.createElement("span");
-          sp.textContent = labelText;
-          lbl.appendChild(cb);
-          lbl.appendChild(sp);
-          return lbl;
-        };
-
-        toggles.appendChild(makeToggle("Вимкнення", "notifyOff"));
-        toggles.appendChild(makeToggle("Увімкнення", "notifyOn"));
-        toggles.appendChild(makeToggle("Роботи", "notifyWorks"));
-
-        card.appendChild(top);
-        card.appendChild(controls);
-        card.appendChild(toggles);
-        listEl.appendChild(card);
+        tabsBar.appendChild(btn);
       });
-    }
 
-    function showActiveAddressBanner(item) {
-      if (!item) return;
-      addrText.textContent = item.label;
-      queueTags.innerHTML = "";
-      if (item.gpv) queueTags.innerHTML += `<span class="q-tag">ГПВ: ${item.gpv}</span>`;
-      if (item.sgav) queueTags.innerHTML += `<span class="q-tag">СГАВ: ${item.sgav}</span>`;
-      if (item.gav) queueTags.innerHTML += `<span class="q-tag">ГАВ: ${item.gav}</span>`;
-      addrResult.classList.add("show");
+      const curIdx = savedAddresses.findIndex((a) => a.id === curTab.id);
+      const qBadges = [];
+      if (curTab.gpv) qBadges.push(`<span class="q-tag">ГПВ: ${curTab.gpv}</span>`);
+      if (curTab.sgav) qBadges.push(`<span class="q-tag">СГАВ: ${curTab.sgav}</span>`);
+      if (curTab.gav) qBadges.push(`<span class="q-tag">ГАВ: ${curTab.gav}</span>`);
+
+      panelEl.innerHTML = `
+        <div class="addr-tab-panel">
+          <div class="addr-tab-header">
+            <div>
+              <div style="font-size: 0.96rem; font-weight: 700; color: #f8fafc;">${curTab.tabName}</div>
+              <div class="addr-tab-meta">${curTab.label}</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <div class="queue-tags">${qBadges.join("")}</div>
+              <button class="btn-danger" id="btnDeleteCurrentAddrTab">Видалити</button>
+            </div>
+          </div>
+
+          <div class="toggle-row">
+            <div class="toggle-row-left">
+              <span class="toggle-label-main">Статус вкладки «${curTab.tabName}»</span>
+              <span class="toggle-state-pill ${curTab.tabEnabled ? "on" : "off"}">${curTab.tabEnabled ? "Увімкнено" : "Вимкнено"}</span>
+            </div>
+            ${createSwitchHtml("swTabEnabled", curTab.tabEnabled)}
+          </div>
+
+          <div class="sub-settings-box ${curTab.tabEnabled ? "" : "muted-disabled"}">
+            <div class="sub-settings-title">🔔 Налаштування сповіщень для цієї підчерги (${curTab.gpv || selectedQueue})</div>
+
+            <div class="toggle-row">
+              <div class="toggle-row-left">
+                <span class="toggle-label-main">За часовим інтервалом</span>
+                <div class="interval-inputs">
+                  <span>з</span>
+                  <input type="time" id="inpTabIntervalStart" value="${curTab.intervalStart || "08:30"}" ${curTab.useInterval ? "" : "disabled"} />
+                  <span>до</span>
+                  <input type="time" id="inpTabIntervalEnd" value="${curTab.intervalEnd || "17:30"}" ${curTab.useInterval ? "" : "disabled"} />
+                </div>
+              </div>
+              ${createSwitchHtml("swTabInterval", curTab.useInterval)}
+            </div>
+
+            <div class="toggle-row">
+              <div class="toggle-row-left">
+                <span class="toggle-label-main">Попереджати про вимкнення за</span>
+                <select class="inline-select" id="selTabWarnOffMins" ${curTab.warnOffEnabled ? "" : "disabled"}>
+                  <option value="10" ${Number(curTab.warnOffMins) === 10 ? "selected" : ""}>10 хв</option>
+                  <option value="15" ${Number(curTab.warnOffMins) === 15 ? "selected" : ""}>15 хв</option>
+                  <option value="30" ${Number(curTab.warnOffMins) === 30 ? "selected" : ""}>30 хв</option>
+                  <option value="60" ${Number(curTab.warnOffMins) === 60 ? "selected" : ""}>60 хв</option>
+                </select>
+              </div>
+              ${createSwitchHtml("swTabWarnOff", curTab.warnOffEnabled)}
+            </div>
+
+            <div class="toggle-row">
+              <div class="toggle-row-left">
+                <span class="toggle-label-main">Попереджати про увімкнення за</span>
+                <select class="inline-select" id="selTabWarnOnMins" ${curTab.warnOnEnabled ? "" : "disabled"}>
+                  <option value="10" ${Number(curTab.warnOnMins) === 10 ? "selected" : ""}>10 хв</option>
+                  <option value="15" ${Number(curTab.warnOnMins) === 15 ? "selected" : ""}>15 хв</option>
+                  <option value="30" ${Number(curTab.warnOnMins) === 30 ? "selected" : ""}>30 хв</option>
+                  <option value="60" ${Number(curTab.warnOnMins) === 60 ? "selected" : ""}>60 хв</option>
+                </select>
+              </div>
+              ${createSwitchHtml("swTabWarnOn", curTab.warnOnEnabled)}
+            </div>
+
+            <div class="toggle-row">
+              <div class="toggle-row-left">
+                <span class="toggle-label-main">Аварійні та планові роботи за адресою</span>
+              </div>
+              ${createSwitchHtml("swTabWorks", curTab.notifyWorks)}
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById("btnDeleteCurrentAddrTab").onclick = () => {
+        if (curIdx >= 0) {
+          savedAddresses.splice(curIdx, 1);
+          activeAddressId = savedAddresses[0] ? savedAddresses[0].id : "";
+          localStorage.setItem(STORAGE_KEYS.activeAddrId, activeAddressId);
+          saveSavedAddresses();
+          loadWorks();
+        }
+      };
+
+      document.getElementById("swTabEnabled").onchange = (e) => {
+        savedAddresses[curIdx].tabEnabled = e.target.checked;
+        saveSavedAddresses();
+      };
+
+      document.getElementById("swTabInterval").onchange = (e) => {
+        savedAddresses[curIdx].useInterval = e.target.checked;
+        saveSavedAddresses();
+      };
+
+      document.getElementById("inpTabIntervalStart").onchange = (e) => {
+        savedAddresses[curIdx].intervalStart = e.target.value || "08:30";
+        saveSavedAddresses();
+      };
+
+      document.getElementById("inpTabIntervalEnd").onchange = (e) => {
+        savedAddresses[curIdx].intervalEnd = e.target.value || "17:30";
+        saveSavedAddresses();
+      };
+
+      document.getElementById("swTabWarnOff").onchange = (e) => {
+        savedAddresses[curIdx].warnOffEnabled = e.target.checked;
+        saveSavedAddresses();
+      };
+
+      document.getElementById("selTabWarnOffMins").onchange = (e) => {
+        savedAddresses[curIdx].warnOffMins = Number(e.target.value) || 15;
+        saveSavedAddresses();
+      };
+
+      document.getElementById("swTabWarnOn").onchange = (e) => {
+        savedAddresses[curIdx].warnOnEnabled = e.target.checked;
+        saveSavedAddresses();
+      };
+
+      document.getElementById("selTabWarnOnMins").onchange = (e) => {
+        savedAddresses[curIdx].warnOnMins = Number(e.target.value) || 15;
+        saveSavedAddresses();
+      };
+
+      document.getElementById("swTabWorks").onchange = (e) => {
+        savedAddresses[curIdx].notifyWorks = e.target.checked;
+        saveSavedAddresses();
+      };
     }
 
     function renderQueueButtons() {
@@ -1162,7 +1298,6 @@
           changedSlotIndices = new Set();
           markUserChoiceSaved();
           renderQueueButtons();
-          renderSavedAddresses();
           closeSettingsAndGoHome();
         };
         bar.appendChild(btn);
@@ -1171,8 +1306,8 @@
 
     function sendOnceNotification(uniqueKey, title, body, kind = "all") {
       if (sentNotifs[uniqueKey]) return;
-      const targetAddr = getActiveAddressForNow();
-      if (!canDeliverForAddress(targetAddr, kind)) return;
+      const curAddr = getCurrentAddressTab();
+      if (!canDeliverForAddress(curAddr, kind)) return;
       sentNotifs[uniqueKey] = Date.now();
       saveSentNotifs();
       addChangelogEntry(title, body);
@@ -1202,6 +1337,12 @@
     }
 
     function checkUpcomingWarnings(todaySlots, nowDate) {
+      const curAddr = getCurrentAddressTab();
+      const warnOffEnabled = curAddr ? curAddr.warnOffEnabled : true;
+      const warnOffMins = curAddr ? (Number(curAddr.warnOffMins) || 15) : 15;
+      const warnOnEnabled = curAddr ? curAddr.warnOnEnabled : true;
+      const warnOnMins = curAddr ? (Number(curAddr.warnOnMins) || 15) : 15;
+
       const nowIdx = getCurrentSlotIndex();
       const curState = todaySlots[nowIdx] || "green";
       const curIsOff = curState === "red" || curState === "planned";
@@ -1226,9 +1367,8 @@
       const timeStr = `${String(nextHour).padStart(2, "0")}:${String(nextMin).padStart(2, "0")}`;
       const dayKey = formatDayKey(nowDate);
 
-      if (nextIsOff && settings.warnOffEnabled) {
-        const threshold = Number(settings.warnOffMins) || 15;
-        if (minsLeft > 0 && minsLeft <= threshold) {
+      if (nextIsOff && warnOffEnabled) {
+        if (minsLeft > 0 && minsLeft <= warnOffMins) {
           const key = `warn_off_${dayKey}_${selectedQueue}_${nextIdx}`;
           sendOnceNotification(
             key,
@@ -1239,9 +1379,8 @@
         }
       }
 
-      if (nextIsOn && settings.warnOnEnabled) {
-        const threshold = Number(settings.warnOnMins) || 15;
-        if (minsLeft > 0 && minsLeft <= threshold) {
+      if (nextIsOn && warnOnEnabled) {
+        if (minsLeft > 0 && minsLeft <= warnOnMins) {
           const key = `warn_on_${dayKey}_${selectedQueue}_${nextIdx}`;
           sendOnceNotification(
             key,
@@ -1352,61 +1491,126 @@
       });
     }
 
-    function buildShareText() {
-      const slots = getSlotsForDay(activeDay);
-      const dayLabel = activeDay === "tomorrow" ? "на завтра" : "на сьогодні";
-      const activeAddr = getActiveAddressForNow();
-      const offIntervals = [];
-      let startIdx = -1;
-
-      for (let i = 0; i <= 48; i++) {
-        const isOff = i < 48 && (slots[i] === "red" || slots[i] === "planned");
-        if (isOff && startIdx === -1) {
-          startIdx = i;
-        } else if (!isOff && startIdx !== -1) {
-          const sMins = startIdx * 30;
-          const eMins = i * 30;
-          const fmt = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-          offIntervals.push(`${fmt(sMins)}–${fmt(eMins)}`);
-          startIdx = -1;
-        }
-      }
-
-      const lines = [
-        `⚡ ГПВ Миколаїв Обл-Енерго — підчерга ${selectedQueue} (${dayLabel})`
-      ];
-      if (activeAddr && activeAddr.label) {
-        lines.push(`📍 ${activeAddr.label}`);
-      }
-      lines.push(
-        offIntervals.length
-          ? `🔴 Відключення: ${offIntervals.join(", ")}`
-          : "🟢 Планових/актуальних відключень за графіком не зафіксовано"
-      );
-      lines.push(`Актуальні дані станом на ${formatActualStamp(new Date())}`);
-      return lines.join("\n");
+    function drawRoundedRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
     }
 
-    async function shareScheduleText() {
-      const text = buildShareText();
-      if (window.AndroidBridge && typeof window.AndroidBridge.shareText === "function") {
-        window.AndroidBridge.shareText(text);
+    function renderScheduleSnapshotDataUrl() {
+      const slots = getSlotsForDay(activeDay);
+      const now = new Date();
+      const targetDate = activeDay === "tomorrow"
+        ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+        : now;
+      const pad = (n) => String(n).padStart(2, "0");
+      const dateLabel = `${pad(targetDate.getDate())}.${pad(targetDate.getMonth() + 1)}.${targetDate.getFullYear()}`;
+      const dayTitle = activeDay === "tomorrow" ? `Завтра (${dateLabel})` : `Сьогодні (${dateLabel})`;
+
+      const cols = 4;
+      const rows = 12;
+      const width = 920;
+      const headerHeight = 125;
+      const footerHeight = 92;
+      const cellW = 206;
+      const cellH = 62;
+      const gapX = 14;
+      const gapY = 12;
+      const startX = 26;
+      const startY = headerHeight + 10;
+      const height = startY + rows * (cellH + gapY) + footerHeight;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(0, 0, width, height);
+
+      drawRoundedRect(ctx, 20, 20, width - 40, headerHeight - 24, 18);
+      ctx.fillStyle = "#1e293b";
+      ctx.fill();
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 30px sans-serif";
+      ctx.fillText(`⚡ ГПВ Миколаїв • Підчерга ${selectedQueue}`, 44, 64);
+
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "bold 22px sans-serif";
+      ctx.fillText(`${dayTitle} • Повний графік 00:00–00:00`, 44, 100);
+
+      const palette = {
+        green: { bg: "#14532d", border: "#22c55e", text: "#86efac", label: "Є світло" },
+        planned: { bg: "#7f1d1d", border: "#ef4444", text: "#fecaca", label: "Заплановане" },
+        red: { bg: "#dc2626", border: "#fca5a5", text: "#ffffff", label: "Актуальне" },
+        yellow: { bg: "#713f12", border: "#eab308", text: "#fde047", label: "Можливе відкл./підкл." }
+      };
+
+      for (let i = 0; i < 48; i++) {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const x = startX + col * (cellW + gapX);
+        const y = startY + row * (cellH + gapY);
+        const st = slots[i] || "green";
+        const style = palette[st] || palette.green;
+
+        drawRoundedRect(ctx, x, y, cellW, cellH, 12);
+        ctx.fillStyle = style.bg;
+        ctx.fill();
+        ctx.strokeStyle = style.border;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = style.text;
+        ctx.textAlign = "center";
+        ctx.font = "bold 20px sans-serif";
+        ctx.fillText(formatSlotTime(i), x + cellW / 2, y + 27);
+
+        ctx.font = "600 15px sans-serif";
+        ctx.fillText(style.label, x + cellW / 2, y + 50);
+      }
+
+      ctx.textAlign = "left";
+      const footerY = height - 56;
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 19px sans-serif";
+      ctx.fillText(`Підчерга ${selectedQueue} • Актуальні дані станом на ${formatActualStamp(now)}`, 28, footerY);
+
+      return canvas.toDataURL("image/png");
+    }
+
+    function buildShareCaption() {
+      const dayLabel = activeDay === "tomorrow" ? "на завтра" : "на сьогодні";
+      return `⚡ ГПВ Миколаїв Обл-Енерго — підчерга ${selectedQueue} (${dayLabel})\nАктуальні дані станом на ${formatActualStamp(new Date())}`;
+    }
+
+    async function shareScheduleVisual() {
+      const caption = buildShareCaption();
+      const dataUrl = renderScheduleSnapshotDataUrl();
+
+      if (window.AndroidBridge && typeof window.AndroidBridge.shareImage === "function") {
+        window.AndroidBridge.shareImage(dataUrl, caption);
         return;
       }
-      if (navigator.share) {
-        try {
-          await navigator.share({ text });
-          return;
-        } catch (_) {}
+
+      if (window.AndroidBridge && typeof window.AndroidBridge.shareText === "function") {
+        window.AndroidBridge.shareText(caption);
+        return;
       }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        try {
-          await navigator.clipboard.writeText(text);
-          showMiniToast("Графік скопійовано у буфер обміну");
-          return;
-        } catch (_) {}
-      }
-      showMiniToast("Не вдалося поділитися текстом");
+
+      showMiniToast("Зображення графіка сформовано");
     }
 
     async function loadSchedule() {
@@ -1667,18 +1871,18 @@
     async function loadWorks() {
       const badgeEl = document.getElementById("worksCountBadge");
       const titleEl = document.getElementById("worksTitle");
-      const matchedAddr = getActiveAddressForNow();
+      const curAddr = getCurrentAddressTab();
 
-      if (!matchedAddr || !matchedAddr.domId) {
+      if (!curAddr || !curAddr.domId) {
         titleEl.textContent = "🛠 Аварійні та планові роботи за адресою";
         badgeEl.textContent = "Не вказано адресу";
         document.getElementById("worksContainer").innerHTML = `<div style="font-size: 0.85rem; color: var(--muted);">Оберіть та збережіть адресу в налаштуваннях, щоб бачити аварійні та планові роботи по ній.</div>`;
         return;
       }
 
-      titleEl.textContent = `🛠 Аварійні та планові роботи • ${matchedAddr.label}`;
+      titleEl.textContent = `🛠 Аварійні та планові роботи • ${curAddr.tabName}`;
       badgeEl.textContent = "Оновлення...";
-      const worksCacheKey = `${matchedAddr.domId}_${selectedQueue}`;
+      const worksCacheKey = `${curAddr.domId}_${selectedQueue}`;
       const worksMap = loadJsonStorage(STORAGE_KEYS.fullWorksMap, {});
       const cached = worksMap[worksCacheKey];
 
@@ -1691,8 +1895,8 @@
         perPage: 50,
         from: Math.floor(startOfToday.getTime() / 1000),
         to: Math.floor(endOfRange.getTime() / 1000),
-        branch: Number(matchedAddr.branchId) || 0,
-        house_id: Number(matchedAddr.domId)
+        branch: Number(curAddr.branchId) || 0,
+        house_id: Number(curAddr.domId)
       };
 
       try {
@@ -1755,6 +1959,46 @@
         }
       }
       return "";
+    }
+
+    function extractQueueInfoFromResponse(rawData) {
+      const items = extractArrayList(rawData);
+      let gpv = "";
+      let sgav = "";
+      let gav = "";
+
+      const inspectEntry = (entry) => {
+        if (!entry || typeof entry !== "object") return;
+        const qObj = entry.outage_queue || entry.outageQueue || entry.queue || entry;
+        const qType = Number(qObj.outage_type_id ?? qObj.outageTypeId ?? entry.outage_type_id ?? entry.outageTypeId ?? 0);
+        const rawName = pickAnyField(qObj, ["name", "title", "number", "code"]) || pickAnyField(entry, ["name", "title", "queue_name"]);
+        const matchSub = rawName.match(/\b([1-6]\.[1-2])\b/);
+
+        if (matchSub) {
+          if (!gpv) gpv = matchSub[1];
+          return;
+        }
+        if (qType === 3 && rawName) {
+          if (!gpv) gpv = rawName;
+        } else if (qType === 2 || rawName.toLowerCase().includes("сгав")) {
+          if (!sgav) sgav = rawName;
+        } else if (qType === 1 || rawName.toLowerCase().includes("гав")) {
+          if (!gav) gav = rawName;
+        }
+      };
+
+      items.forEach(inspectEntry);
+      if (!gpv && rawData && typeof rawData === "object" && !Array.isArray(rawData)) {
+        inspectEntry(rawData);
+      }
+
+      if (!gpv) {
+        const rawStr = JSON.stringify(rawData || "");
+        const fallbackMatch = rawStr.match(/\b([1-6]\.[1-2])\b/);
+        if (fallbackMatch) gpv = fallbackMatch[1];
+      }
+
+      return { gpv, sgav, gav };
     }
 
     async function loadFilii() {
@@ -1920,77 +2164,65 @@
       const domId = selDom.value;
       if (!domId) return;
       btnFindQueue.disabled = true;
-      addrStatus.textContent = "Визначаємо чергу...";
+      addrStatus.textContent = "Визначаємо підчергу...";
       try {
-        const resp = await fetch(`${OFF_BASE}/api/addr/dom/${encodeURIComponent(domId)}/outage-queue`, { cache: "no-store" });
+        const resp = await fetch(`${OFF_BASE}/api/addr/dom/${encodeURIComponent(domId)}/outage-queue?_=${Date.now()}`, { cache: "no-store" });
         const rawData = await resp.json();
         addrStatus.textContent = "";
 
-        const items = Array.isArray(rawData) ? rawData : (Array.isArray(rawData?.data) ? rawData.data : []);
-        let gpv = "";
-        let sgav = "";
-        let gav = "";
-
-        items.forEach((entry) => {
-          const qObj = entry?.outage_queue || entry?.queue || entry || {};
-          const qType = Number(qObj.outage_type_id ?? entry?.outage_type_id ?? 0);
-          const qName = String(qObj.name ?? entry?.name ?? "").trim();
-          if (!qName) return;
-          if (qType === 3 || SUBQUEUES.includes(qName)) {
-            if (!gpv) gpv = qName;
-          } else if (qType === 2 || qName.toLowerCase().includes("сгав")) {
-            if (!sgav) sgav = qName;
-          } else if (qType === 1 || qName.toLowerCase().includes("гав")) {
-            if (!gav) gav = qName;
-          }
-        });
+        const { gpv, sgav, gav } = extractQueueInfoFromResponse(rawData);
+        const resolvedGpv = gpv || selectedQueue;
 
         const branchId = selFilii.value || "";
         const settlementText = selNs.options[selNs.selectedIndex].text;
         const streetText = selStreet.options[selStreet.selectedIndex].text;
         const houseText = selDom.options[selDom.selectedIndex].text;
-        const customTag = String(inpAddrLabel.value || "").trim();
         const baseAddr = `${settlementText}, ${streetText}, буд. ${houseText}`;
-        const fullAddr = customTag ? `${customTag} (${baseAddr})` : baseAddr;
+        const customTabName = String(inpAddrLabel.value || "").trim() || `Адреса ${savedAddresses.length + 1}`;
+        const newId = `addr_${domId}_${Date.now()}`;
 
         const entry = normalizeAddressProfile(
           {
-            id: domId,
+            id: newId,
+            tabName: customTabName,
             branchId,
             domId,
             settlement: settlementText,
             street: streetText,
             house: houseText,
-            label: fullAddr,
-            gpv,
+            label: baseAddr,
+            gpv: resolvedGpv,
             sgav,
             gav,
-            deliveryMode: "all",
+            tabEnabled: true,
+            useInterval: false,
             intervalStart: "08:30",
             intervalEnd: "17:30",
-            notifyOff: true,
-            notifyOn: true,
+            warnOffEnabled: true,
+            warnOffMins: 15,
+            warnOnEnabled: true,
+            warnOnMins: 15,
             notifyWorks: true
           },
-          0
+          savedAddresses.length
         );
 
-        savedAddresses = [entry, ...savedAddresses.filter((x) => x.domId !== domId)].slice(0, 8);
+        savedAddresses = [...savedAddresses, entry].slice(0, 8);
+        activeAddressId = newId;
+        localStorage.setItem(STORAGE_KEYS.activeAddrId, activeAddressId);
         inpAddrLabel.value = "";
-        saveSavedAddresses();
 
-        if (gpv) {
-          selectedQueue = gpv;
-          localStorage.setItem(STORAGE_KEYS.queue, gpv);
-          changedSlotIndices = new Set();
-          renderQueueButtons();
-        }
+        selectedQueue = resolvedGpv;
+        localStorage.setItem(STORAGE_KEYS.queue, resolvedGpv);
+        changedSlotIndices = new Set();
+
+        saveSavedAddresses();
+        renderQueueButtons();
         markUserChoiceSaved();
-        showActiveAddressBanner(entry);
         btnFindQueue.disabled = false;
         closeSettingsAndGoHome();
       } catch (_) {
-        addrStatus.textContent = "Помилка отримання черги";
+        addrStatus.textContent = "Помилка отримання підчерги";
         btnFindQueue.disabled = false;
       }
     };
@@ -1999,13 +2231,20 @@
       document.getElementById("settingsPanel").classList.toggle("open");
     };
 
+    document.getElementById("btnAddNewAddressTab").onclick = () => {
+      const panel = document.getElementById("settingsPanel");
+      panel.classList.add("open");
+      panel.scrollIntoView({ behavior: "smooth" });
+      inpAddrLabel.focus();
+    };
+
     document.getElementById("btnRefreshNow").onclick = () => {
       loadSchedule();
       loadWorks();
     };
 
     document.getElementById("btnShareSchedule").onclick = () => {
-      shareScheduleText();
+      shareScheduleVisual();
     };
 
     document.getElementById("btnClearLog").onclick = () => {
@@ -2015,22 +2254,12 @@
     };
 
     const optAutoRefresh = document.getElementById("optAutoRefresh");
-    const optWarnOffEnabled = document.getElementById("optWarnOffEnabled");
-    const selWarnOffMins = document.getElementById("selWarnOffMins");
-    const optWarnOnEnabled = document.getElementById("optWarnOnEnabled");
-    const selWarnOnMins = document.getElementById("selWarnOnMins");
     const optQuietEnabled = document.getElementById("optQuietEnabled");
     const inpQuietStart = document.getElementById("inpQuietStart");
     const inpQuietEnd = document.getElementById("inpQuietEnd");
 
     function applySettingsUiState() {
       optAutoRefresh.checked = Boolean(settings.autoRefresh);
-      optWarnOffEnabled.checked = Boolean(settings.warnOffEnabled);
-      selWarnOffMins.value = String(settings.warnOffMins || 15);
-      selWarnOffMins.disabled = !settings.warnOffEnabled;
-      optWarnOnEnabled.checked = Boolean(settings.warnOnEnabled);
-      selWarnOnMins.value = String(settings.warnOnMins || 15);
-      selWarnOnMins.disabled = !settings.warnOnEnabled;
       optQuietEnabled.checked = Boolean(settings.quietEnabled);
       inpQuietStart.value = settings.quietStart || "22:00";
       inpQuietEnd.value = settings.quietEnd || "08:00";
@@ -2057,28 +2286,6 @@
       saveSettings();
     };
 
-    optWarnOffEnabled.onchange = () => {
-      settings.warnOffEnabled = optWarnOffEnabled.checked;
-      applySettingsUiState();
-      saveSettings();
-    };
-
-    selWarnOffMins.onchange = () => {
-      settings.warnOffMins = Number(selWarnOffMins.value) || 15;
-      saveSettings();
-    };
-
-    optWarnOnEnabled.onchange = () => {
-      settings.warnOnEnabled = optWarnOnEnabled.checked;
-      applySettingsUiState();
-      saveSettings();
-    };
-
-    selWarnOnMins.onchange = () => {
-      settings.warnOnMins = Number(selWarnOnMins.value) || 15;
-      saveSettings();
-    };
-
     optQuietEnabled.onchange = () => {
       settings.quietEnabled = optQuietEnabled.checked;
       applySettingsUiState();
@@ -2099,6 +2306,7 @@
       Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
       settings = loadSettings();
       savedAddresses = [];
+      activeAddressId = "";
       sentNotifs = {};
       changelogEntries = [];
       changedSlotIndices = new Set();
@@ -2106,9 +2314,8 @@
       hasUserConfirmedChoice = false;
       scheduleData = null;
       isOfflineMode = false;
-      addrResult.classList.remove("show");
       applySettingsUiState();
-      renderSavedAddresses();
+      renderAddressTabsSection();
       renderQueueButtons();
       renderChangelog();
       document.getElementById("settingsPanel").classList.add("open");
@@ -2365,18 +2572,15 @@
       localStorage.setItem(STORAGE_KEYS.userConfirmedChoice, "1");
     }
 
-    if (savedAddresses.length > 0) {
-      const first = savedAddresses[0];
-      if (!localStorage.getItem(STORAGE_KEYS.queue) && first.gpv) {
-        selectedQueue = first.gpv;
-      }
-      const activeAddr = getActiveAddressForNow() || first;
-      showActiveAddressBanner(activeAddr);
+    const initialTab = getCurrentAddressTab();
+    if (initialTab && initialTab.gpv) {
+      selectedQueue = initialTab.gpv;
+      localStorage.setItem(STORAGE_KEYS.queue, selectedQueue);
     }
 
     applyCachedScheduleFallback();
     syncConfigToAndroid();
-    renderSavedAddresses();
+    renderAddressTabsSection();
     renderQueueButtons();
     renderChangelog();
     renderSchedule();
