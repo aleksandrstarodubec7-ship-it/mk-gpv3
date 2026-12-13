@@ -1189,11 +1189,11 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
-    async function showSystemNotification(title, body, tag, kind = "info", speechText = "") {
+    async function showSystemNotification(title, body, tag, kind = "info", voiceKey = "") {
       if (isQuietTimeNow() && !String(tag || "").startsWith("test_")) return false;
-      const finalSpeech = settings.voiceEnabled ? speechText : "";
+      const finalVoiceKey = settings.voiceEnabled ? voiceKey : "";
       if (window.AndroidBridge && typeof window.AndroidBridge.showNotificationWithVoice === "function") {
-        window.AndroidBridge.showNotificationWithVoice(title, body, kind, finalSpeech);
+        window.AndroidBridge.showNotificationWithVoice(title, body, kind, finalVoiceKey);
         return true;
       }
       if (window.AndroidBridge && typeof window.AndroidBridge.showNotification === "function") {
@@ -1430,14 +1430,14 @@
       });
     }
 
-    function sendOnceNotification(uniqueKey, title, body, kind = "info", speechText = "") {
+    function sendOnceNotification(uniqueKey, title, body, kind = "info", voiceKey = "") {
       if (sentNotifs[uniqueKey]) return;
       const curAddr = getCurrentAddressTab();
       if (!canDeliverForAddress(curAddr, kind)) return;
       sentNotifs[uniqueKey] = Date.now();
       saveSentNotifs();
       addChangelogEntry(title, body);
-      showSystemNotification(title, body, uniqueKey, kind, speechText);
+      showSystemNotification(title, body, uniqueKey, kind, voiceKey);
     }
 
     function detectScheduleChanges(prevSlots, nextSlots, schedId) {
@@ -1458,7 +1458,7 @@
           "Зміна по вашій підгрупі",
           `Підчерга ${selectedQueue}: оновлено інтервали ${newlyChanged.slice(0, 6).join(", ")}`,
           "info",
-          `Увага! Змінився графік відключень для підчерги ${selectedQueue}`
+          "changed"
         );
       }
     }
@@ -1502,7 +1502,7 @@
             "Попередження про вимкнення",
             `Підчерга ${selectedQueue}: орієнтовне вимкнення о ${timeStr} (через ~${minsLeft} хв)`,
             "off",
-            `Увага! За ${minsLeft} хвилин вимкнуть світло`
+            `off_${warnOffMins}`
           );
         }
       }
@@ -1515,7 +1515,7 @@
             "Попередження про увімкнення",
             `Підчерга ${selectedQueue}: орієнтовне увімкнення о ${timeStr} (через ~${minsLeft} хв)`,
             "on",
-            `За ${minsLeft} хвилин увімкнуть світло`
+            `on_${warnOnMins}`
           );
         }
       }
@@ -1913,7 +1913,7 @@
             "Додано графік на завтра",
             `Оприлюднено графік відключень на завтра для підчерги ${selectedQueue}`,
             "info",
-            `Оприлюднено графік на завтра для підчерги ${selectedQueue}`
+            "tomorrow"
           );
         } else {
           tabTomorrow.disabled = true;
@@ -1972,7 +1972,7 @@
           "Зміна по АВАРІЙНИМ роботам",
           `${emerg[0].reason || "Аварійне відключення"} (${emerg[0].startAt || "—"} – ${emerg[0].finishAt || "—"})`,
           "off",
-          "Увага! Зафіксовано аварійні роботи за вашою адресою"
+          "emergency_work"
         );
       }
 
@@ -1984,7 +1984,7 @@
           "Зміна по ЗАПЛАНОВАНИМ роботам",
           `${planned[0].reason || "Планове відключення"} (${planned[0].startAt || "—"} – ${planned[0].finishAt || "—"})`,
           "off",
-          "Оновлено інформацію про заплановані роботи за адресою"
+          "planned_work"
         );
       }
     }
@@ -2526,30 +2526,34 @@
     };
 
     document.getElementById("btnTestNotifyOff").onclick = async () => {
-      notifyStatus.textContent = "Надсилаємо тест вимкнення (звук + голос)...";
+      const curAddr = getCurrentAddressTab();
+      const mins = curAddr ? (Number(curAddr.warnOffMins) || 15) : 15;
+      notifyStatus.textContent = `Надсилаємо тест вимкнення (${mins} хв)...`;
       const ok = await showSystemNotification(
         "Попередження про вимкнення",
-        `Тест для підчерги ${selectedQueue}: орієнтовне вимкнення через 15 хв`,
+        `Тест для підчерги ${selectedQueue}: орієнтовне вимкнення через ${mins} хв`,
         "test_off_" + Date.now(),
         "off",
-        "Увага! За 15 хвилин вимкнуть світло"
+        `off_${mins}`
       );
       notifyStatus.textContent = ok
-        ? "Надіслано тест вимкнення — перевірте звук та голос."
+        ? `Надіслано тест вимкнення (voice_off_${mins}.mp3) — перевірте звук.`
         : "Не вдалося надіслати (перевірте дозвіл на сповіщення у налаштуваннях телефону).";
     };
 
     document.getElementById("btnTestNotifyOn").onclick = async () => {
-      notifyStatus.textContent = "Надсилаємо тест увімкнення (звук + голос)...";
+      const curAddr = getCurrentAddressTab();
+      const mins = curAddr ? (Number(curAddr.warnOnMins) || 15) : 15;
+      notifyStatus.textContent = `Надсилаємо тест увімкнення (${mins} хв)...`;
       const ok = await showSystemNotification(
         "Попередження про увімкнення",
-        `Тест для підчерги ${selectedQueue}: орієнтовне увімкнення через 15 хв`,
+        `Тест для підчерги ${selectedQueue}: орієнтовне увімкнення через ${mins} хв`,
         "test_on_" + Date.now(),
         "on",
-        "За 15 хвилин увімкнуть світло"
+        `on_${mins}`
       );
       notifyStatus.textContent = ok
-        ? "Надіслано тест увімкнення — перевірте звук та голос."
+        ? `Надіслано тест увімкнення (voice_on_${mins}.mp3) — перевірте звук.`
         : "Не вдалося надіслати (перевірте дозвіл на сповіщення у налаштуваннях телефону).";
     };
 
