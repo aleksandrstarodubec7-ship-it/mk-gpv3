@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Миколаївобленерго — Графік відключень (ГПВ)</title>
+  <title>ГПВ Миколаїв Обл-Енерго</title>
   <meta name="theme-color" content="#0f172a" />
   <style>
     :root {
@@ -48,7 +48,7 @@
       align-items: center;
       gap: 12px;
     }
-    .header h1 { font-size: 1.25rem; font-weight: 700; }
+    .header h1 { font-size: 1.2rem; font-weight: 700; }
     .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .badge {
       font-size: 0.78rem;
@@ -90,7 +90,7 @@
     }
     .field { display: flex; flex-direction: column; gap: 5px; }
     .field label { font-size: 0.78rem; color: var(--muted); }
-    select, button, input[type="time"] {
+    select, button, input[type="time"], input[type="text"] {
       height: 40px;
       border-radius: 10px;
       border: 1px solid var(--border);
@@ -100,8 +100,8 @@
       font-size: 0.9rem;
       outline: none;
     }
-    select:focus, input[type="time"]:focus { border-color: var(--accent); }
-    select:disabled, input[type="time"]:disabled { opacity: 0.45; cursor: not-allowed; }
+    select:focus, input[type="time"]:focus, input[type="text"]:focus { border-color: var(--accent); }
+    select:disabled, input[type="time"]:disabled, input[type="text"]:disabled { opacity: 0.45; cursor: not-allowed; }
     button { cursor: pointer; font-weight: 600; transition: opacity 0.15s; }
     button:hover:not(:disabled) { opacity: 0.9; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -110,7 +110,7 @@
     .btn-danger {
       background: rgba(239, 68, 68, 0.16);
       color: #fca5a5;
-      border-color: rgba(239, 68, 68, 0.35);
+      border: 1px solid rgba(239, 68, 68, 0.35);
       font-size: 0.8rem;
       height: 30px;
       padding: 0 9px;
@@ -137,19 +137,45 @@
       background: rgba(56, 189, 248, 0.16);
       color: var(--accent);
     }
-    .saved-list { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
-    .saved-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 10px;
-      border-radius: 10px;
+    .saved-addresses-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .addr-profile-card {
+      padding: 12px 14px;
+      border-radius: 12px;
       background: var(--card-2);
       border: 1px solid var(--border);
-      font-size: 0.84rem;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
     }
-    .saved-chip.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.12); }
-    .saved-chip-btn { background: none; border: none; height: auto; padding: 0; color: inherit; font-weight: 600; }
+    .addr-profile-card.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+    .addr-profile-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .addr-profile-controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 8px;
+      align-items: end;
+    }
+    .addr-profile-toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.84rem;
+      color: #e2e8f0;
+    }
     .queues-bar { display: flex; flex-wrap: wrap; gap: 8px; }
     .q-btn {
       height: 36px;
@@ -232,7 +258,15 @@
       border-color: rgba(234, 179, 8, 0.45);
     }
     .td-nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .day-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .day-tabs-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .day-tabs { display: flex; gap: 8px; }
     .day-tab {
       height: 36px;
       padding: 0 14px;
@@ -313,6 +347,32 @@
       padding: 0 10px;
       font-weight: 600;
     }
+    .log-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+    .log-item {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .log-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+    }
+    .log-time { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .log-title { font-weight: 700; color: var(--text); }
+    .log-body { font-size: 0.84rem; color: #cbd5e1; }
 
     .ad-dock {
       position: fixed;
@@ -375,7 +435,7 @@
 <body>
   <div class="container">
     <div class="header">
-      <h1>⚡ Графік відключень • Миколаївщина</h1>
+      <h1>⚡ ГПВ Миколаїв Обл-Енерго</h1>
       <div class="header-actions">
         <span class="badge" id="sourceBadge">Підключення...</span>
         <button class="btn-ghost" id="btnRefreshNow">↻ Оновити</button>
@@ -385,11 +445,15 @@
 
     <div class="card settings-panel" id="settingsPanel">
       <div class="card-top">
-        <div class="card-title">Пошук черги за адресою (off.energy.mk.ua)</div>
+        <div class="card-title">Додати адресу та налаштувати сповіщення</div>
         <button class="btn-danger" id="btnResetAll">Скинути дані</button>
       </div>
 
       <div class="addr-grid">
+        <div class="field">
+          <label for="inpAddrLabel">Назва адреси (наприклад, Дім, Робота)</label>
+          <input type="text" id="inpAddrLabel" placeholder="Дім" maxlength="32" />
+        </div>
         <div class="field">
           <label for="selFilii">Дільниця</label>
           <select id="selFilii"><option value="">Завантаження...</option></select>
@@ -418,9 +482,9 @@
         <div class="queue-tags" id="queueTags"></div>
       </div>
 
-      <div id="savedSection" style="margin-top: 12px; display: none;">
-        <div style="font-size: 0.78rem; color: var(--muted); margin-bottom: 6px;">Збережені адреси:</div>
-        <div class="saved-list" id="savedList"></div>
+      <div id="savedSection" style="margin-top: 14px; display: none;">
+        <div style="font-size: 0.82rem; color: var(--muted); margin-bottom: 6px;">Збережені адреси та їхні індивідуальні налаштування:</div>
+        <div class="saved-addresses-list" id="savedList"></div>
       </div>
 
       <hr class="section-divider" />
@@ -431,9 +495,10 @@
       <hr class="section-divider" />
 
       <div class="card-top">
-        <div class="card-title" style="margin-bottom: 0;">Оновлення та сповіщення</div>
+        <div class="card-title" style="margin-bottom: 0;">Попередження про вимкнення та увімкнення</div>
         <button class="btn-ghost" id="btnTestNotify">🔔 Тест сповіщення</button>
       </div>
+
       <div class="settings-grid">
         <label class="check-row">
           <input type="checkbox" id="optAutoRefresh" checked />
@@ -442,7 +507,39 @@
 
         <div class="quiet-box">
           <label class="check-row">
-            <input type="checkbox" id="optQuietEnabled" checked />
+            <input type="checkbox" id="optWarnOffEnabled" checked />
+            <span>Попереджати про вимкнення світла</span>
+          </label>
+          <div class="quiet-times">
+            <span>За</span>
+            <select id="selWarnOffMins">
+              <option value="10">10 хв</option>
+              <option value="15" selected>15 хв</option>
+              <option value="30">30 хв</option>
+              <option value="60">60 хв</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="quiet-box">
+          <label class="check-row">
+            <input type="checkbox" id="optWarnOnEnabled" checked />
+            <span>Попереджати про увімкнення світла</span>
+          </label>
+          <div class="quiet-times">
+            <span>За</span>
+            <select id="selWarnOnMins">
+              <option value="10">10 хв</option>
+              <option value="15" selected>15 хв</option>
+              <option value="30">30 хв</option>
+              <option value="60">60 хв</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="quiet-box">
+          <label class="check-row">
+            <input type="checkbox" id="optQuietEnabled" />
             <span>🔕 Тихий режим (під час сну)</span>
           </label>
           <div class="quiet-times">
@@ -477,9 +574,12 @@
     </div>
 
     <div class="card">
-      <div class="day-tabs">
-        <button class="day-tab active" id="tabToday">Сьогодні</button>
-        <button class="day-tab" id="tabTomorrow" disabled>Завтра (очікується)</button>
+      <div class="day-tabs-row">
+        <div class="day-tabs">
+          <button class="day-tab active" id="tabToday">Сьогодні</button>
+          <button class="day-tab" id="tabTomorrow" disabled>Завтра (очікується)</button>
+        </div>
+        <button class="btn-ghost" id="btnShareSchedule">📤 Поділитися графіком</button>
       </div>
       <div class="slots-grid" id="slotsGrid"></div>
       <div class="legend">
@@ -487,6 +587,16 @@
         <span><i class="dot p"></i> Заплановане (темно-червоний)</span>
         <span><i class="dot r"></i> Актуальне (яскраво-червоний)</span>
         <span><i class="dot y"></i> Можливе відключення / підключення</span>
+      </div>
+    </div>
+
+    <div class="card" id="changelogCard">
+      <div class="card-top">
+        <div class="card-title">📋 Журнал змін та подій</div>
+        <button class="btn-ghost" id="btnClearLog">Очистити</button>
+      </div>
+      <div class="log-list" id="changelogList">
+        <div style="font-size: 0.85rem; color: var(--muted);">Поки що змін не зафіксовано.</div>
       </div>
     </div>
   </div>
@@ -506,35 +616,30 @@
     const OFF_BASE = "https://off.energy.mk.ua";
     const OUTAGE_API_URL = "https://www.energy.mk.ua/outage/api/v1/outage";
     const ADS_JSON_URL = "https://raw.githubusercontent.com/aleksandrstarodubec7-ship-it/mk-gpv-apk/main/ads.json";
-    const ADS_REFRESH_TTL_MS = 4 * 60 * 60 * 1000; // 4 години
+    const ADS_REFRESH_TTL_MS = 4 * 60 * 60 * 1000;
     const SUBQUEUES = ["1.1", "1.2", "2.1", "2.2", "3.1", "3.2", "4.1", "4.2", "5.1", "5.2", "6.1", "6.2"];
 
     const STORAGE_KEYS = {
-      queue: "mk_selected_queue",
-      userConfirmedChoice: "mk_user_confirmed_choice_v1",
-      schedule: "mk_cached_schedule_live",
-      fullScheduleMap: "mk_full_schedule_map_v1",
-      fullWorksMap: "mk_full_works_map_v1",
+      queue: "mk_selected_queue_v3",
+      userConfirmedChoice: "mk_user_confirmed_choice_v3",
+      schedule: "mk_cached_schedule_live_v3",
+      fullScheduleMap: "mk_full_schedule_map_v3",
+      fullWorksMap: "mk_full_works_map_v3",
       bannersCache: "mk_banners_cache_v4",
-      addresses: "mk_saved_addresses_v2",
-      settings: "mk_app_settings_v3",
-      sentNotifs: "mk_sent_notifications_v1"
+      addresses: "mk_saved_addresses_v3",
+      settings: "mk_app_settings_v4",
+      sentNotifs: "mk_sent_notifications_v3",
+      changelog: "mk_changelog_entries_v3"
     };
-
-    try {
-      localStorage.removeItem("mk_banners_cache_v1");
-      localStorage.removeItem("mk_banners_cache_v2");
-      localStorage.removeItem("mk_banners_cache_v3");
-    } catch (_) {}
 
     let settings = loadSettings();
     let savedAddresses = loadSavedAddresses();
     let sentNotifs = loadSentNotifs();
+    let changelogEntries = loadChangelog();
     let selectedQueue = localStorage.getItem(STORAGE_KEYS.queue) || "4.1";
     let hasUserConfirmedChoice = localStorage.getItem(STORAGE_KEYS.userConfirmedChoice) === "1";
     let scheduleData = null;
     let isOfflineMode = false;
-    let lastSyncedLabel = "";
     let changedSlotIndices = new Set();
     let activeDay = "today";
 
@@ -542,6 +647,7 @@
     const selNs = document.getElementById("selNs");
     const selStreet = document.getElementById("selStreet");
     const selDom = document.getElementById("selDom");
+    const inpAddrLabel = document.getElementById("inpAddrLabel");
     const btnFindQueue = document.getElementById("btnFindQueue");
     const addrStatus = document.getElementById("addrStatus");
     const addrResult = document.getElementById("addrResult");
@@ -566,7 +672,16 @@
 
     function loadSettings() {
       return Object.assign(
-        { autoRefresh: true, quietEnabled: true, quietStart: "22:00", quietEnd: "08:00" },
+        {
+          autoRefresh: true,
+          warnOffEnabled: true,
+          warnOffMins: 15,
+          warnOnEnabled: true,
+          warnOnMins: 15,
+          quietEnabled: false,
+          quietStart: "22:00",
+          quietEnd: "08:00"
+        },
         loadJsonStorage(STORAGE_KEYS.settings, {})
       );
     }
@@ -576,29 +691,33 @@
       syncConfigToAndroid();
     }
 
-    function isQuietTimeNow() {
-      if (!settings.quietEnabled) return false;
-      const startStr = settings.quietStart || "22:00";
-      const endStr = settings.quietEnd || "08:00";
-      const [sh, sm] = startStr.split(":").map(Number);
-      const [eh, em] = endStr.split(":").map(Number);
-      if (Number.isNaN(sh) || Number.isNaN(eh)) return false;
-
-      const now = new Date();
-      const curMins = now.getHours() * 60 + now.getMinutes();
-      const startMins = sh * 60 + (sm || 0);
-      const endMins = eh * 60 + (em || 0);
-
-      if (startMins === endMins) return true;
-      if (startMins < endMins) {
-        return curMins >= startMins && curMins < endMins;
-      }
-      return curMins >= startMins || curMins < endMins;
+    function normalizeAddressProfile(raw, idx) {
+      return Object.assign(
+        {
+          id: raw.domId || `addr_${idx}_${Date.now()}`,
+          label: raw.label || `Адреса ${idx + 1}`,
+          branchId: raw.branchId || "",
+          domId: raw.domId || "",
+          settlement: raw.settlement || "",
+          street: raw.street || "",
+          house: raw.house || "",
+          gpv: raw.gpv || "",
+          sgav: raw.sgav || "",
+          gav: raw.gav || "",
+          deliveryMode: raw.deliveryMode || "all", // "all" | "interval" | "off"
+          intervalStart: raw.intervalStart || "08:30",
+          intervalEnd: raw.intervalEnd || "17:30",
+          notifyOff: raw.notifyOff !== false,
+          notifyOn: raw.notifyOn !== false,
+          notifyWorks: raw.notifyWorks !== false
+        },
+        raw
+      );
     }
 
     function loadSavedAddresses() {
       const arr = loadJsonStorage(STORAGE_KEYS.addresses, []);
-      return Array.isArray(arr) ? arr : [];
+      return Array.isArray(arr) ? arr.map(normalizeAddressProfile) : [];
     }
 
     function saveSavedAddresses() {
@@ -616,6 +735,86 @@
       saveJsonStorage(STORAGE_KEYS.sentNotifs, sentNotifs);
     }
 
+    function loadChangelog() {
+      const arr = loadJsonStorage(STORAGE_KEYS.changelog, []);
+      return Array.isArray(arr) ? arr : [];
+    }
+
+    function addChangelogEntry(title, body) {
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      const stamp = `${pad(now.getHours())}:${pad(now.getMinutes())} • ${pad(now.getDate())}.${pad(now.getMonth() + 1)}`;
+      if (changelogEntries.length > 0 && changelogEntries[0].title === title && changelogEntries[0].body === body) {
+        return;
+      }
+      changelogEntries = [{ time: stamp, title, body }, ...changelogEntries].slice(0, 40);
+      saveJsonStorage(STORAGE_KEYS.changelog, changelogEntries);
+      renderChangelog();
+    }
+
+    function renderChangelog() {
+      const el = document.getElementById("changelogList");
+      if (!el) return;
+      if (!changelogEntries.length) {
+        el.innerHTML = `<div style="font-size: 0.85rem; color: var(--muted);">Поки що змін не зафіксовано.</div>`;
+        return;
+      }
+      el.innerHTML = changelogEntries
+        .map(
+          (item) => `
+          <div class="log-item">
+            <div class="log-item-top">
+              <span class="log-title">${item.title}</span>
+              <span class="log-time">${item.time}</span>
+            </div>
+            <div class="log-body">${item.body}</div>
+          </div>
+        `
+        )
+        .join("");
+    }
+
+    function isWithinTimeRange(startStr, endStr, nowDate) {
+      const [sh, sm] = String(startStr || "00:00").split(":").map(Number);
+      const [eh, em] = String(endStr || "23:59").split(":").map(Number);
+      if (Number.isNaN(sh) || Number.isNaN(eh)) return true;
+      const curMins = nowDate.getHours() * 60 + nowDate.getMinutes();
+      const startMins = sh * 60 + (sm || 0);
+      const endMins = eh * 60 + (em || 0);
+      if (startMins === endMins) return true;
+      if (startMins < endMins) {
+        return curMins >= startMins && curMins <= endMins;
+      }
+      return curMins >= startMins || curMins <= endMins;
+    }
+
+    function getActiveAddressForNow() {
+      const now = new Date();
+      const byQueue = savedAddresses.filter((a) => a.gpv === selectedQueue);
+      const pool = byQueue.length ? byQueue : savedAddresses;
+      const intervalMatch = pool.find((a) => a.deliveryMode === "interval" && isWithinTimeRange(a.intervalStart, a.intervalEnd, now));
+      if (intervalMatch) return intervalMatch;
+      const enabledMatch = pool.find((a) => a.deliveryMode !== "off");
+      return enabledMatch || pool[0] || null;
+    }
+
+    function canDeliverForAddress(addr, kind) {
+      if (!addr) return true;
+      if (addr.deliveryMode === "off") return false;
+      if (addr.deliveryMode === "interval" && !isWithinTimeRange(addr.intervalStart, addr.intervalEnd, new Date())) {
+        return false;
+      }
+      if (kind === "off" && addr.notifyOff === false) return false;
+      if (kind === "on" && addr.notifyOn === false) return false;
+      if (kind === "works" && addr.notifyWorks === false) return false;
+      return true;
+    }
+
+    function isQuietTimeNow() {
+      if (!settings.quietEnabled) return false;
+      return isWithinTimeRange(settings.quietStart || "22:00", settings.quietEnd || "08:00", new Date());
+    }
+
     function markUserChoiceSaved() {
       hasUserConfirmedChoice = true;
       localStorage.setItem(STORAGE_KEYS.userConfirmedChoice, "1");
@@ -623,7 +822,7 @@
     }
 
     function syncConfigToAndroid() {
-      const matchedAddr = savedAddresses.find((a) => a.gpv === selectedQueue) || savedAddresses[0] || null;
+      const matchedAddr = getActiveAddressForNow();
       const payload = {
         queue: selectedQueue,
         domId: matchedAddr ? String(matchedAddr.domId || "") : "",
@@ -633,9 +832,14 @@
         house: matchedAddr ? matchedAddr.house : "",
         addrLabel: matchedAddr ? matchedAddr.label : "",
         autoRefresh: Boolean(settings.autoRefresh),
+        warnOffEnabled: Boolean(settings.warnOffEnabled),
+        warnOffMins: Number(settings.warnOffMins) || 15,
+        warnOnEnabled: Boolean(settings.warnOnEnabled),
+        warnOnMins: Number(settings.warnOnMins) || 15,
         quietEnabled: Boolean(settings.quietEnabled),
         quietStart: settings.quietStart || "22:00",
-        quietEnd: settings.quietEnd || "08:00"
+        quietEnd: settings.quietEnd || "08:00",
+        addresses: savedAddresses
       };
       if (window.AndroidBridge && typeof window.AndroidBridge.saveMonitorConfig === "function") {
         window.AndroidBridge.saveMonitorConfig(JSON.stringify(payload));
@@ -726,6 +930,11 @@
       return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
     }
 
+    function formatActualStamp(nowDate) {
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${pad(nowDate.getHours())}:${pad(nowDate.getMinutes())}, ${pad(nowDate.getDate())}.${pad(nowDate.getMonth() + 1)}.${nowDate.getFullYear()}`;
+    }
+
     function formatCountdownText(targetDate, nowDate) {
       const diffSec = Math.max(0, Math.floor((targetDate.getTime() - nowDate.getTime()) / 1000));
       const hours = Math.floor(diffSec / 3600);
@@ -755,12 +964,10 @@
       const badge = document.getElementById("sourceBadge");
       if (isOfflineMode) {
         badge.classList.add("offline");
-        badge.textContent = lastSyncedLabel
-          ? `Офлайн • Збережено: ${lastSyncedLabel}`
-          : "Офлайн • Кешовані дані";
+        badge.textContent = "Офлайн • Збережений графік";
       } else {
         badge.classList.remove("offline");
-        badge.textContent = "Прямі дані • off.energy.mk.ua";
+        badge.textContent = "Онлайн • off.energy.mk.ua";
       }
     }
 
@@ -786,7 +993,6 @@
       if (entry && entry.data) {
         scheduleData = entry.data;
         isOfflineMode = true;
-        lastSyncedLabel = entry.savedAt ? formatUaDateTime(entry.savedAt) : "";
         return true;
       }
 
@@ -811,14 +1017,18 @@
       }
       section.style.display = "block";
       listEl.innerHTML = "";
-      savedAddresses.forEach((item, idx) => {
-        const chip = document.createElement("div");
-        chip.className = "saved-chip" + (item.gpv === selectedQueue ? " active" : "");
 
-        const btn = document.createElement("button");
-        btn.className = "saved-chip-btn";
-        btn.textContent = `${item.label} (${item.gpv || "—"})`;
-        btn.onclick = () => {
+      savedAddresses.forEach((item, idx) => {
+        const card = document.createElement("div");
+        card.className = "addr-profile-card" + (item.gpv === selectedQueue ? " active" : "");
+
+        const top = document.createElement("div");
+        top.className = "addr-profile-top";
+
+        const selectBtn = document.createElement("button");
+        selectBtn.className = "saved-chip-btn";
+        selectBtn.textContent = `📍 ${item.label} — ${item.gpv || "—"}`;
+        selectBtn.onclick = () => {
           if (item.gpv) {
             selectedQueue = item.gpv;
             localStorage.setItem(STORAGE_KEYS.queue, item.gpv);
@@ -830,18 +1040,101 @@
           closeSettingsAndGoHome();
         };
 
-        const del = document.createElement("button");
-        del.className = "btn-danger";
-        del.textContent = "×";
-        del.onclick = () => {
+        const delBtn = document.createElement("button");
+        delBtn.className = "btn-danger";
+        delBtn.textContent = "Видалити";
+        delBtn.onclick = () => {
           savedAddresses.splice(idx, 1);
           saveSavedAddresses();
           loadWorks();
         };
 
-        chip.appendChild(btn);
-        chip.appendChild(del);
-        listEl.appendChild(chip);
+        top.appendChild(selectBtn);
+        top.appendChild(delBtn);
+
+        const controls = document.createElement("div");
+        controls.className = "addr-profile-controls";
+
+        const modeField = document.createElement("div");
+        modeField.className = "field";
+        const modeLbl = document.createElement("label");
+        modeLbl.textContent = "Режим сповіщень";
+        const modeSel = document.createElement("select");
+        modeSel.innerHTML = `
+          <option value="all">Разом по всіх адресах</option>
+          <option value="interval">За часовим інтервалом</option>
+          <option value="off">Вимкнено</option>
+        `;
+        modeSel.value = item.deliveryMode || "all";
+        modeSel.onchange = () => {
+          savedAddresses[idx].deliveryMode = modeSel.value;
+          saveSavedAddresses();
+        };
+        modeField.appendChild(modeLbl);
+        modeField.appendChild(modeSel);
+
+        const startField = document.createElement("div");
+        startField.className = "field";
+        const startLbl = document.createElement("label");
+        startLbl.textContent = "Інтервал з";
+        const startInp = document.createElement("input");
+        startInp.type = "time";
+        startInp.value = item.intervalStart || "08:30";
+        startInp.disabled = modeSel.value !== "interval";
+        startInp.onchange = () => {
+          savedAddresses[idx].intervalStart = startInp.value || "08:30";
+          saveSavedAddresses();
+        };
+        startField.appendChild(startLbl);
+        startField.appendChild(startInp);
+
+        const endField = document.createElement("div");
+        endField.className = "field";
+        const endLbl = document.createElement("label");
+        endLbl.textContent = "Інтервал до";
+        const endInp = document.createElement("input");
+        endInp.type = "time";
+        endInp.value = item.intervalEnd || "17:30";
+        endInp.disabled = modeSel.value !== "interval";
+        endInp.onchange = () => {
+          savedAddresses[idx].intervalEnd = endInp.value || "17:30";
+          saveSavedAddresses();
+        };
+        endField.appendChild(endLbl);
+        endField.appendChild(endInp);
+
+        controls.appendChild(modeField);
+        controls.appendChild(startField);
+        controls.appendChild(endField);
+
+        const toggles = document.createElement("div");
+        toggles.className = "addr-profile-toggles";
+
+        const makeToggle = (labelText, prop) => {
+          const lbl = document.createElement("label");
+          lbl.className = "check-row";
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.checked = savedAddresses[idx][prop] !== false;
+          cb.onchange = () => {
+            savedAddresses[idx][prop] = cb.checked;
+            saveSavedAddresses();
+          };
+          const sp = document.createElement("span");
+          sp.textContent = labelText;
+          lbl.appendChild(cb);
+          lbl.appendChild(sp);
+          return lbl;
+        };
+
+        toggles.appendChild(makeToggle("Вимкнення", "notifyOff"));
+        toggles.appendChild(makeToggle("Увімкнення", "notifyOn"));
+        toggles.appendChild(makeToggle("Роботи", "notifyWorks"));
+
+        card.appendChild(top);
+        card.appendChild(controls);
+        card.appendChild(toggles);
+        listEl.appendChild(card);
       });
     }
 
@@ -875,10 +1168,13 @@
       });
     }
 
-    function sendOnceNotification(uniqueKey, title, body) {
+    function sendOnceNotification(uniqueKey, title, body, kind = "all") {
       if (sentNotifs[uniqueKey]) return;
+      const targetAddr = getActiveAddressForNow();
+      if (!canDeliverForAddress(targetAddr, kind)) return;
       sentNotifs[uniqueKey] = Date.now();
       saveSentNotifs();
+      addChangelogEntry(title, body);
       showSystemNotification(title, body, uniqueKey);
     }
 
@@ -898,8 +1194,61 @@
         sendOnceNotification(
           sig,
           "Зміна по вашій підгрупі",
-          `Підчерга ${selectedQueue}: оновлено інтервали ${newlyChanged.slice(0, 6).join(", ")}`
+          `Підчерга ${selectedQueue}: оновлено інтервали ${newlyChanged.slice(0, 6).join(", ")}`,
+          "all"
         );
+      }
+    }
+
+    function checkUpcomingWarnings(todaySlots, nowDate) {
+      const nowIdx = getCurrentSlotIndex();
+      const curState = todaySlots[nowIdx] || "green";
+      const curIsOff = curState === "red" || curState === "planned";
+
+      let nextIdx = -1;
+      for (let i = nowIdx + 1; i < 48; i++) {
+        if (todaySlots[i] !== curState) {
+          nextIdx = i;
+          break;
+        }
+      }
+      if (nextIdx === -1) return;
+
+      const nextState = todaySlots[nextIdx];
+      const nextIsOff = nextState === "red" || nextState === "planned";
+      const nextIsOn = !nextIsOff && curIsOff;
+
+      const nextHour = Math.floor((nextIdx * 30) / 60) % 24;
+      const nextMin = (nextIdx * 30) % 60;
+      const targetDate = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), nextHour, nextMin, 0, 0);
+      const minsLeft = Math.ceil((targetDate.getTime() - nowDate.getTime()) / 60000);
+      const timeStr = `${String(nextHour).padStart(2, "0")}:${String(nextMin).padStart(2, "0")}`;
+      const dayKey = formatDayKey(nowDate);
+
+      if (nextIsOff && settings.warnOffEnabled) {
+        const threshold = Number(settings.warnOffMins) || 15;
+        if (minsLeft > 0 && minsLeft <= threshold) {
+          const key = `warn_off_${dayKey}_${selectedQueue}_${nextIdx}`;
+          sendOnceNotification(
+            key,
+            "Попередження про вимкнення",
+            `Підчерга ${selectedQueue}: орієнтовне вимкнення о ${timeStr} (через ~${minsLeft} хв)`,
+            "off"
+          );
+        }
+      }
+
+      if (nextIsOn && settings.warnOnEnabled) {
+        const threshold = Number(settings.warnOnMins) || 15;
+        if (minsLeft > 0 && minsLeft <= threshold) {
+          const key = `warn_on_${dayKey}_${selectedQueue}_${nextIdx}`;
+          sendOnceNotification(
+            key,
+            "Попередження про увімкнення",
+            `Підчерга ${selectedQueue}: орієнтовне увімкнення о ${timeStr} (через ~${minsLeft} хв)`,
+            "on"
+          );
+        }
       }
     }
 
@@ -945,7 +1294,7 @@
         }
       }
 
-      const offlineNote = isOfflineMode ? " • Показано збережені дані (без інтернету)" : "";
+      const offlineNote = isOfflineMode ? " • Кешований графік" : "";
 
       if (nextIdx !== -1) {
         const nextHour = Math.floor((nextIdx * 30) / 60) % 24;
@@ -965,6 +1314,8 @@
       } else {
         sub.textContent = `До кінця поточної доби змін не заплановано${offlineNote}`;
       }
+
+      checkUpcomingWarnings(todaySlots, now);
     }
 
     function renderSchedule() {
@@ -998,6 +1349,59 @@
         div.innerHTML = `${formatSlotTime(idx)}<span class="slot-state">${nowPrefix}${stateLabel}</span>`;
         grid.appendChild(div);
       });
+    }
+
+    function buildShareText() {
+      const slots = getSlotsForDay(activeDay);
+      const dayLabel = activeDay === "tomorrow" ? "на завтра" : "на сьогодні";
+      const activeAddr = getActiveAddressForNow();
+      const offIntervals = [];
+      let startIdx = -1;
+
+      for (let i = 0; i <= 48; i++) {
+        const isOff = i < 48 && (slots[i] === "red" || slots[i] === "planned");
+        if (isOff && startIdx === -1) {
+          startIdx = i;
+        } else if (!isOff && startIdx !== -1) {
+          const sMins = startIdx * 30;
+          const eMins = i * 30;
+          const fmt = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+          offIntervals.push(`${fmt(sMins)}–${fmt(eMins)}`);
+          startIdx = -1;
+        }
+      }
+
+      const lines = [
+        `⚡ ГПВ Миколаїв Обл-Енерго — підчерга ${selectedQueue} (${dayLabel})`
+      ];
+      if (activeAddr && activeAddr.label) {
+        lines.push(`📍 ${activeAddr.label}`);
+      }
+      lines.push(
+        offIntervals.length
+          ? `🔴 Відключення: ${offIntervals.join(", ")}`
+          : "🟢 Планових/актуальних відключень за графіком не зафіксовано"
+      );
+      lines.push(`Актуальні дані станом на ${formatActualStamp(new Date())}`);
+      return lines.join("\n");
+    }
+
+    async function shareScheduleText() {
+      const text = buildShareText();
+      if (navigator.share) {
+        try {
+          await navigator.share({ text });
+          return;
+        } catch (_) {}
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          showMiniToast("Графік скопійовано у буфер обміну");
+          return;
+        } catch (_) {}
+      }
+      showMiniToast("Не вдалося поділитися текстом");
     }
 
     async function loadSchedule() {
@@ -1108,7 +1512,6 @@
         };
         isOfflineMode = false;
         const nowIso = new Date().toISOString();
-        lastSyncedLabel = formatUaDateTime(nowIso);
 
         const fullMap = loadJsonStorage(STORAGE_KEYS.fullScheduleMap, {});
         fullMap[selectedQueue] = { data: scheduleData, savedAt: nowIso };
@@ -1132,7 +1535,8 @@
           sendOnceNotification(
             tomorrowSig,
             "Додано графік на завтра",
-            `Оприлюднено графік відключень на завтра для підчерги ${selectedQueue}`
+            `Оприлюднено графік відключень на завтра для підчерги ${selectedQueue}`,
+            "all"
           );
         } else {
           tabTomorrow.disabled = true;
@@ -1189,7 +1593,8 @@
         sendOnceNotification(
           keyE,
           "Зміна по АВАРІЙНИМ роботам",
-          `${emerg[0].reason || "Аварійне відключення"} (${emerg[0].startAt || "—"} – ${emerg[0].finishAt || "—"})`
+          `${emerg[0].reason || "Аварійне відключення"} (${emerg[0].startAt || "—"} – ${emerg[0].finishAt || "—"})`,
+          "works"
         );
       }
 
@@ -1199,7 +1604,8 @@
         sendOnceNotification(
           keyP,
           "Зміна по ЗАПЛАНОВАНИМ роботам",
-          `${planned[0].reason || "Планове відключення"} (${planned[0].startAt || "—"} – ${planned[0].finishAt || "—"})`
+          `${planned[0].reason || "Планове відключення"} (${planned[0].startAt || "—"} – ${planned[0].finishAt || "—"})`,
+          "works"
         );
       }
     }
@@ -1256,7 +1662,7 @@
     async function loadWorks() {
       const badgeEl = document.getElementById("worksCountBadge");
       const titleEl = document.getElementById("worksTitle");
-      const matchedAddr = savedAddresses.find((a) => a.gpv === selectedQueue) || savedAddresses[0] || null;
+      const matchedAddr = getActiveAddressForNow();
 
       if (!matchedAddr || !matchedAddr.domId) {
         titleEl.textContent = "🛠 Аварійні та планові роботи за адресою";
@@ -1538,21 +1944,34 @@
         const settlementText = selNs.options[selNs.selectedIndex].text;
         const streetText = selStreet.options[selStreet.selectedIndex].text;
         const houseText = selDom.options[selDom.selectedIndex].text;
-        const fullAddr = `${settlementText}, ${streetText}, буд. ${houseText}`;
+        const customTag = String(inpAddrLabel.value || "").trim();
+        const baseAddr = `${settlementText}, ${streetText}, буд. ${houseText}`;
+        const fullAddr = customTag ? `${customTag} (${baseAddr})` : baseAddr;
 
-        const entry = {
-          branchId,
-          domId,
-          settlement: settlementText,
-          street: streetText,
-          house: houseText,
-          label: fullAddr,
-          gpv,
-          sgav,
-          gav
-        };
+        const entry = normalizeAddressProfile(
+          {
+            id: domId,
+            branchId,
+            domId,
+            settlement: settlementText,
+            street: streetText,
+            house: houseText,
+            label: fullAddr,
+            gpv,
+            sgav,
+            gav,
+            deliveryMode: "all",
+            intervalStart: "08:30",
+            intervalEnd: "17:30",
+            notifyOff: true,
+            notifyOn: true,
+            notifyWorks: true
+          },
+          0
+        );
 
         savedAddresses = [entry, ...savedAddresses.filter((x) => x.domId !== domId)].slice(0, 8);
+        inpAddrLabel.value = "";
         saveSavedAddresses();
 
         if (gpv) {
@@ -1580,13 +1999,33 @@
       loadWorks();
     };
 
+    document.getElementById("btnShareSchedule").onclick = () => {
+      shareScheduleText();
+    };
+
+    document.getElementById("btnClearLog").onclick = () => {
+      changelogEntries = [];
+      saveJsonStorage(STORAGE_KEYS.changelog, changelogEntries);
+      renderChangelog();
+    };
+
     const optAutoRefresh = document.getElementById("optAutoRefresh");
+    const optWarnOffEnabled = document.getElementById("optWarnOffEnabled");
+    const selWarnOffMins = document.getElementById("selWarnOffMins");
+    const optWarnOnEnabled = document.getElementById("optWarnOnEnabled");
+    const selWarnOnMins = document.getElementById("selWarnOnMins");
     const optQuietEnabled = document.getElementById("optQuietEnabled");
     const inpQuietStart = document.getElementById("inpQuietStart");
     const inpQuietEnd = document.getElementById("inpQuietEnd");
 
-    function applyQuietUiState() {
+    function applySettingsUiState() {
       optAutoRefresh.checked = Boolean(settings.autoRefresh);
+      optWarnOffEnabled.checked = Boolean(settings.warnOffEnabled);
+      selWarnOffMins.value = String(settings.warnOffMins || 15);
+      selWarnOffMins.disabled = !settings.warnOffEnabled;
+      optWarnOnEnabled.checked = Boolean(settings.warnOnEnabled);
+      selWarnOnMins.value = String(settings.warnOnMins || 15);
+      selWarnOnMins.disabled = !settings.warnOnEnabled;
       optQuietEnabled.checked = Boolean(settings.quietEnabled);
       inpQuietStart.value = settings.quietStart || "22:00";
       inpQuietEnd.value = settings.quietEnd || "08:00";
@@ -1594,7 +2033,7 @@
       inpQuietEnd.disabled = !settings.quietEnabled;
     }
 
-    applyQuietUiState();
+    applySettingsUiState();
 
     document.getElementById("btnTestNotify").onclick = async () => {
       notifyStatus.textContent = "Надсилаємо тестове сповіщення...";
@@ -1613,9 +2052,31 @@
       saveSettings();
     };
 
+    optWarnOffEnabled.onchange = () => {
+      settings.warnOffEnabled = optWarnOffEnabled.checked;
+      applySettingsUiState();
+      saveSettings();
+    };
+
+    selWarnOffMins.onchange = () => {
+      settings.warnOffMins = Number(selWarnOffMins.value) || 15;
+      saveSettings();
+    };
+
+    optWarnOnEnabled.onchange = () => {
+      settings.warnOnEnabled = optWarnOnEnabled.checked;
+      applySettingsUiState();
+      saveSettings();
+    };
+
+    selWarnOnMins.onchange = () => {
+      settings.warnOnMins = Number(selWarnOnMins.value) || 15;
+      saveSettings();
+    };
+
     optQuietEnabled.onchange = () => {
       settings.quietEnabled = optQuietEnabled.checked;
-      applyQuietUiState();
+      applySettingsUiState();
       saveSettings();
     };
 
@@ -1631,18 +2092,20 @@
 
     document.getElementById("btnResetAll").onclick = () => {
       Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
-      settings = { autoRefresh: true, quietEnabled: true, quietStart: "22:00", quietEnd: "08:00" };
+      settings = loadSettings();
       savedAddresses = [];
       sentNotifs = {};
+      changelogEntries = [];
       changedSlotIndices = new Set();
       selectedQueue = "4.1";
       hasUserConfirmedChoice = false;
       scheduleData = null;
       isOfflineMode = false;
       addrResult.classList.remove("show");
-      applyQuietUiState();
+      applySettingsUiState();
       renderSavedAddresses();
       renderQueueButtons();
+      renderChangelog();
       document.getElementById("settingsPanel").classList.add("open");
       renderSchedule();
       loadWorks();
@@ -1902,7 +2365,7 @@
       if (!localStorage.getItem(STORAGE_KEYS.queue) && first.gpv) {
         selectedQueue = first.gpv;
       }
-      const activeAddr = savedAddresses.find((a) => a.gpv === selectedQueue) || first;
+      const activeAddr = getActiveAddressForNow() || first;
       showActiveAddressBanner(activeAddr);
     }
 
@@ -1910,6 +2373,7 @@
     syncConfigToAndroid();
     renderSavedAddresses();
     renderQueueButtons();
+    renderChangelog();
     renderSchedule();
     updateClockAndCountdown();
     setInterval(updateClockAndCountdown, 1000);
