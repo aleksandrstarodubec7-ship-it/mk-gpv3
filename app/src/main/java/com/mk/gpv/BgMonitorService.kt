@@ -1,6 +1,6 @@
 package com.mk.gpv
 
-import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
@@ -16,7 +16,7 @@ class BgMonitorService : Service() {
         MinuteCheckReceiver.scheduleNext(applicationContext, 10_000L)
 
         val openIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         val pending = PendingIntent.getActivity(
             this,
@@ -25,7 +25,7 @@ class BgMonitorService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notif: Notification = NotificationCompat.Builder(this, MainActivity.CHANNEL_INFO)
+        val notif = NotificationCompat.Builder(this, MainActivity.CHANNEL_INFO)
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentTitle("ГПВ Миколаїв Обл-Енерго")
             .setContentText("Фоновий моніторинг активний")
@@ -34,7 +34,7 @@ class BgMonitorService : Service() {
             .setContentIntent(pending)
             .build()
 
-        val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(4001, notif)
         stopSelf(startId)
         return START_NOT_STICKY
