@@ -2,6 +2,7 @@ package com.mk.gpv
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -16,6 +17,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -28,6 +31,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.PI
@@ -42,10 +46,14 @@ class MainActivity : AppCompatActivity() {
         const val CHANNEL_ON = "gpv_on_v7"
         const val CHANNEL_INFO = "gpv_info_v7"
 
+        const val ACTION_DELAYED_TEST = "com.mk.gpv.ACTION_DELAYED_TEST"
+        const val EXTRA_TEST_TITLE = "extra_test_title"
+        const val EXTRA_TEST_BODY = "extra_test_body"
+        const val EXTRA_TEST_KIND = "extra_test_kind"
+        const val EXTRA_TEST_VOICE = "extra_test_voice"
+
         private var fgMediaPlayer: MediaPlayer? = null
         private var bgMediaPlayer: MediaPlayer? = null
-        private val testHandler = Handler(Looper.getMainLooper())
-        private var pendingTestRunnable: Runnable? = null
 
         fun channelIdForKind(kind: String): String = when (kind) {
             "off" -> CHANNEL_OFF
@@ -208,14 +216,35 @@ class MainActivity : AppCompatActivity() {
             kind: String,
             speechText: String
         ) {
-            pendingTestRunnable?.let { testHandler.removeCallbacks(it) }
             val appCtx = context.applicationContext
-            val runnable = Runnable {
-                pendingTestRunnable = null
-                emitNotificationNow(appCtx, title, body, kind, speechText, isForegroundVoice = false)
+            val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+
+            val intent = Intent(appCtx, MinuteCheckReceiver::class.java).apply {
+                action = ACTION_DELAYED_TEST
+                putExtra(EXTRA_TEST_TITLE, title)
+                putExtra(EXTRA_TEST_BODY, body)
+                putExtra(EXTRA_TEST_KIND, kind)
+                putExtra(EXTRA_TEST_VOICE, speechText)
             }
-            pendingTestRunnable = runnable
-            testHandler.postDelayed(runnable, delayMs)
+            val pending = PendingIntent.getBroadcast(
+                appCtx,
+                9099,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            am.cancel(pending)
+            val triggerAt = System.currentTimeMillis() + delayMs
+
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+                } else {
+                    am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+                }
+            } catch (_: Exception) {
+                am.set(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+            }
         }
 
         private fun generateToneWavBytes(freqs: DoubleArray, noteMs: Int): ByteArray {
@@ -347,6 +376,8 @@ class MainActivity : AppCompatActivity() {
 
         ensureNotificationChannels(applicationContext)
         requestNotificationPermissionIfNeeded()
+        requestIgnoreBatteryOptimizationsIfNeeded()
+        MonitorForegroundService.start(applicationContext)
         MinuteCheckReceiver.scheduleNext(applicationContext, 10_000L)
 
         webView = WebView(this)
@@ -391,6 +422,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        MonitorForegroundService.start(applicationContext)
         MinuteCheckReceiver.scheduleNext(applicationContext, 10_000L)
     }
 
@@ -404,6 +436,22 @@ class MainActivity : AppCompatActivity() {
                     arrayOf(Manifest.permission.POST_NOTIFICATIONS),
                     101
                 )
+            }
+        }
+    }
+
+    @SuppressLint("BatteryLife")
+    private fun requestIgnoreBatteryOptimizationsIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                if (pm != null && !pm.isIgnoringBatteryOptimizations(packageName)) {
+                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                    startActivity(intent)
+                }
+            } catch (_: Exception) {
             }
         }
     }
@@ -474,13 +522,39 @@ class MainActivity : AppCompatActivity() {
         fun saveMonitorConfig(jsonStr: String) {
             val prefs = ctx.getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
             prefs.edit().putString("monitor_config", jsonStr).apply()
-            MinuteCheckReceiver.scheduleNext(ctx.applicationContext, 10_000L)
+            val autoRefresh = try {
+                JSONObject(jsonStr).optBoolean("autoRefresh", true)
+            } catch (_: Exception) {
+                true
+            }
+            if (autoRefresh) {
+                MonitorForegroundService.start(ctx.applicationContext)
+                MinuteCheckReceiver.scheduleNext(ctx.applicationContext, 10_000L)
+            } else {
+                MonitorForegroundService.stop(ctx.applicationContext)
+            }
         }
 
         @JavascriptInterface
         fun hasSavedConfig(): Boolean {
             val prefs = ctx.getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
             return !prefs.getString("monitor_config", null).isNullOrBlank()
+        }
+
+        @JavascriptInterface
+        fun getPreliminaryTelegramSchedule(): String {
+            val prefs = ctx.getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
+            val text = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_TEXT, "") ?: ""
+            val title = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_TITLE, "") ?: ""
+            val slots = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_SLOTS, "") ?: ""
+            val time = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_TIME, "") ?: ""
+            if (text.isBlank() && slots.isBlank()) return ""
+            return JSONObject().apply {
+                put("text", text)
+                put("title", title)
+                put("slots", slots)
+                put("time", time)
+            }.toString()
         }
 
         @JavascriptInterface
