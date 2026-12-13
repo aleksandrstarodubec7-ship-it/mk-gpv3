@@ -1,0 +1,40 @@
+{
+  "intervalMs": 3000,
+  "slides": [
+    {
+      "enabled": true,
+      "badge": "Реклама",
+      "imageUrl": "https://raw.githubusercontent.com/aleksandrstarodubec7-ship-it/mk-gpv-apk/main/lux.webp",
+      "title": "Будівельний магазин «Люкс»",
+      "action": "link",
+      "url": "tel:+380983009765"
+    },
+    {
+      "enabled": true,
+      "badge": "Підтримка",
+      "title": "💛 Банка Моно — підтримай проєкт",
+      "text": "Натисніть, щоб перейти до банки Моно",
+      "cta": "Відкрити банку",
+      "action": "link",
+      "url": "https://send.monobank.ua/jar/4p6Hgnyfew"
+    },
+    {
+      "enabled": true,
+      "badge": "Реклама",
+      "title": "📢 Тут може бути ваша реклама",
+      "text": "Замовити розміщення банера • Написати у Telegram @Barmaster123",
+      "cta": "Telegram",
+      "action": "link",
+      "url": "https://t.me/Barmaster123"
+    },
+    {
+      "enabled": true,
+      "badge": "Вітання",
+      "title": "🇺🇦 Слава Україні! Слава ЗСУ!",
+      "text": "Дякуємо захисникам і захисницям за кожен день та світло",
+      "cta": "Слава ЗСУ!",
+      "action": "none",
+      "url": "#"
+    }
+  ]
+}

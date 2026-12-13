@@ -1,0 +1,1941 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Миколаївобленерго — Графік відключень (ГПВ)</title>
+  <meta name="theme-color" content="#0f172a" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #263349;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.18);
+      /* Темно-червоний: заплановане відключення (OFF) */
+      --planned: #991b1b;
+      --planned-bg: rgba(153, 27, 27, 0.58);
+      --planned-border: rgba(220, 38, 38, 0.65);
+      /* Яскраво-червоний: актуальне відключення (SURE_OFF) */
+      --red: #ff2b20;
+      --red-bg: rgba(255, 43, 32, 0.92);
+      --red-border: #ff8a84;
+      /* Жовтий: можливе відключення / підключення */
+      --yellow: #eab308;
+      --yellow-bg: rgba(234, 179, 8, 0.26);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding: 16px 16px 185px 16px;
+    }
+    .container { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .header {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .header h1 { font-size: 1.25rem; font-weight: 700; }
+    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .badge {
+      font-size: 0.78rem;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+    .badge.offline {
+      background: rgba(234, 179, 8, 0.16);
+      color: #fde047;
+      border-color: rgba(234, 179, 8, 0.4);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+    }
+    .card-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .card-title { font-size: 1rem; font-weight: 600; color: #e2e8f0; }
+    .section-divider {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 16px 0;
+    }
+    .addr-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 10px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 0.78rem; color: var(--muted); }
+    select, button, input[type="time"] {
+      height: 40px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      padding: 0 12px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+    select:focus, input[type="time"]:focus { border-color: var(--accent); }
+    select:disabled, input[type="time"]:disabled { opacity: 0.45; cursor: not-allowed; }
+    button { cursor: pointer; font-weight: 600; transition: opacity 0.15s; }
+    button:hover:not(:disabled) { opacity: 0.9; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #0f172a; font-weight: 700; border: none; }
+    .btn-ghost { background: var(--card-2); color: var(--text); font-size: 0.84rem; height: 34px; padding: 0 11px; }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.35);
+      font-size: 0.8rem;
+      height: 30px;
+      padding: 0 9px;
+    }
+    .addr-result {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      display: none;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .addr-result.show { display: flex; }
+    .queue-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+    .q-tag {
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+    }
+    .saved-list { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+    .saved-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      font-size: 0.84rem;
+    }
+    .saved-chip.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.12); }
+    .saved-chip-btn { background: none; border: none; height: auto; padding: 0; color: inherit; font-weight: 600; }
+    .queues-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+    .q-btn {
+      height: 36px;
+      padding: 0 13px;
+      border-radius: 9px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .q-btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+    .status-banner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 16px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+    }
+    .status-banner.green { background: var(--green-bg); border-color: rgba(34, 197, 94, 0.45); }
+    .status-banner.planned { background: var(--planned-bg); border-color: var(--planned-border); }
+    .status-banner.red { background: var(--red-bg); border-color: var(--red-border); }
+    .status-banner.yellow { background: var(--yellow-bg); border-color: rgba(234, 179, 8, 0.55); }
+    .status-main { font-size: 1.18rem; font-weight: 800; color: #ffffff; }
+    .status-sub { font-size: 0.92rem; color: #f8fafc; margin-top: 4px; }
+    .clock-box {
+      font-size: 1rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      padding: 6px 12px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+    .works-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+    }
+    .works-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+      text-align: left;
+    }
+    .works-table th {
+      padding: 10px 12px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.45);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .works-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.65);
+      color: #e2e8f0;
+      vertical-align: middle;
+    }
+    .works-table tr:last-child td { border-bottom: none; }
+    .work-badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 7px;
+      background: rgba(255, 43, 32, 0.28);
+      color: #fecaca;
+      border: 1px solid rgba(255, 43, 32, 0.55);
+      white-space: nowrap;
+    }
+    .work-badge.planned {
+      background: rgba(234, 179, 8, 0.22);
+      color: #fde047;
+      border-color: rgba(234, 179, 8, 0.45);
+    }
+    .td-nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .day-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .day-tab {
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 9px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .day-tab.active { background: #334155; border-color: var(--accent); color: var(--accent); }
+    .slots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+    .slot {
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-align: center;
+      border: 1px solid transparent;
+    }
+    .slot.green { background: var(--green-bg); color: #86efac; border-color: rgba(34, 197, 94, 0.35); }
+    .slot.planned { background: var(--planned-bg); color: #fecaca; border-color: var(--planned-border); }
+    .slot.red { background: var(--red-bg); color: #ffffff; border-color: var(--red-border); }
+    .slot.yellow { background: var(--yellow-bg); color: #fde047; border-color: rgba(234, 179, 8, 0.5); }
+    .slot.changed {
+      outline: 2px solid #38bdf8;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
+    }
+    .slot.now {
+      outline: 2px solid #ffffff;
+      animation: blinkNow 1.05s ease-in-out infinite;
+    }
+    @keyframes blinkNow {
+      0%, 100% {
+        opacity: 1;
+        box-shadow: 0 0 20px rgba(255, 255, 255, 0.95);
+        transform: scale(1.03);
+      }
+      50% {
+        opacity: 0.25;
+        box-shadow: 0 0 2px rgba(255, 255, 255, 0.15);
+        transform: scale(0.98);
+      }
+    }
+    .slot-state { display: block; font-size: 0.72rem; font-weight: 600; opacity: 0.96; margin-top: 2px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; font-size: 0.82rem; color: var(--muted); }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .dot.g { background: var(--green); }
+    .dot.p { background: #b91c1c; }
+    .dot.r { background: var(--red); }
+    .dot.y { background: var(--yellow); }
+    .settings-panel { display: none; }
+    .settings-panel.open { display: block; }
+    .settings-grid { display: flex; flex-direction: column; gap: 12px; }
+    .check-row { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; cursor: pointer; }
+    .check-row input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
+    .quiet-box {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+    }
+    .quiet-times {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    .quiet-times input[type="time"] {
+      height: 36px;
+      padding: 0 10px;
+      font-weight: 600;
+    }
+
+    .ad-dock {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 9999;
+      padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px;
+      background: rgba(15, 23, 42, 0.98);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.55);
+    }
+    .ad-card {
+      max-width: 980px;
+      margin: 0 auto;
+      background: linear-gradient(135deg, #1e293b 0%, #172033 100%);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px 12px;
+    }
+    .ad-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 5px;
+      font-size: 0.68rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .ad-slide {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text);
+      min-height: 58px;
+      cursor: pointer;
+    }
+    .ad-slide-img { width: 100%; max-height: 82px; object-fit: cover; border-radius: 8px; display: block; }
+    .ad-info { display: flex; flex-direction: column; gap: 2px; }
+    .ad-title { font-size: 0.9rem; font-weight: 700; color: #f8fafc; }
+    .ad-desc { font-size: 0.78rem; color: #cbd5e1; }
+    .ad-cta {
+      flex-shrink: 0;
+      padding: 7px 12px;
+      border-radius: 9px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .ad-dots { display: flex; gap: 5px; margin-top: 6px; justify-content: center; }
+    .ad-dot { width: 7px; height: 7px; border-radius: 50%; background: #475569; border: none; padding: 0; }
+    .ad-dot.active { background: var(--accent); width: 18px; border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>⚡ Графік відключень • Миколаївщина</h1>
+      <div class="header-actions">
+        <span class="badge" id="sourceBadge">Підключення...</span>
+        <button class="btn-ghost" id="btnRefreshNow">↻ Оновити</button>
+        <button class="btn-ghost" id="btnToggleSettings">⚙ Налаштування</button>
+      </div>
+    </div>
+
+    <div class="card settings-panel" id="settingsPanel">
+      <div class="card-top">
+        <div class="card-title">Пошук черги за адресою (off.energy.mk.ua)</div>
+        <button class="btn-danger" id="btnResetAll">Скинути дані</button>
+      </div>
+
+      <div class="addr-grid">
+        <div class="field">
+          <label for="selFilii">Дільниця</label>
+          <select id="selFilii"><option value="">Завантаження...</option></select>
+        </div>
+        <div class="field">
+          <label for="selNs">Населений пункт</label>
+          <select id="selNs" disabled><option value="">Спочатку оберіть дільницю</option></select>
+        </div>
+        <div class="field">
+          <label for="selStreet">Вулиця</label>
+          <select id="selStreet" disabled><option value="">Спочатку оберіть населений пункт</option></select>
+        </div>
+        <div class="field">
+          <label for="selDom">Будинок</label>
+          <select id="selDom" disabled><option value="">Спочатку оберіть вулицю</option></select>
+        </div>
+      </div>
+
+      <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+        <button class="btn-primary" id="btnFindQueue" disabled>Зберегти адресу</button>
+        <span id="addrStatus" style="font-size: 0.85rem; color: var(--muted);"></span>
+      </div>
+
+      <div class="addr-result" id="addrResult">
+        <div id="addrText" style="font-size: 0.92rem; font-weight: 600;"></div>
+        <div class="queue-tags" id="queueTags"></div>
+      </div>
+
+      <div id="savedSection" style="margin-top: 12px; display: none;">
+        <div style="font-size: 0.78rem; color: var(--muted); margin-bottom: 6px;">Збережені адреси:</div>
+        <div class="saved-list" id="savedList"></div>
+      </div>
+
+      <hr class="section-divider" />
+
+      <div class="card-title" style="margin-bottom: 10px;">Підчерга ГПВ</div>
+      <div class="queues-bar" id="queuesBar"></div>
+
+      <hr class="section-divider" />
+
+      <div class="card-top">
+        <div class="card-title" style="margin-bottom: 0;">Оновлення та сповіщення</div>
+        <button class="btn-ghost" id="btnTestNotify">🔔 Тест сповіщення</button>
+      </div>
+      <div class="settings-grid">
+        <label class="check-row">
+          <input type="checkbox" id="optAutoRefresh" checked />
+          <span>Автооновлення щохвилини (у фоні та додатку)</span>
+        </label>
+
+        <div class="quiet-box">
+          <label class="check-row">
+            <input type="checkbox" id="optQuietEnabled" checked />
+            <span>🔕 Тихий режим (під час сну)</span>
+          </label>
+          <div class="quiet-times">
+            <span>З</span>
+            <input type="time" id="inpQuietStart" value="22:00" />
+            <span>до</span>
+            <input type="time" id="inpQuietEnd" value="08:00" />
+          </div>
+        </div>
+      </div>
+      <div id="notifyStatus" style="margin-top: 8px; font-size: 0.82rem; color: var(--muted);"></div>
+    </div>
+
+    <div class="card">
+      <div class="status-banner green" id="statusBanner">
+        <div>
+          <div class="status-main" id="statusMain">Завантаження графіка...</div>
+          <div class="status-sub" id="statusSub">Отримуємо дані напряму з off.energy.mk.ua</div>
+        </div>
+        <div class="clock-box" id="clockNow">--:--:--</div>
+      </div>
+    </div>
+
+    <div class="card" id="worksCard">
+      <div class="card-top">
+        <div class="card-title" id="worksTitle">🛠 Аварійні та планові роботи за адресою</div>
+        <span class="badge" id="worksCountBadge">Оновлення...</span>
+      </div>
+      <div id="worksContainer">
+        <div style="font-size: 0.85rem; color: var(--muted);">Перевірка аварійних та планових робіт...</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="day-tabs">
+        <button class="day-tab active" id="tabToday">Сьогодні</button>
+        <button class="day-tab" id="tabTomorrow" disabled>Завтра (очікується)</button>
+      </div>
+      <div class="slots-grid" id="slotsGrid"></div>
+      <div class="legend">
+        <span><i class="dot g"></i> Світло є</span>
+        <span><i class="dot p"></i> Заплановане (темно-червоний)</span>
+        <span><i class="dot r"></i> Актуальне (яскраво-червоний)</span>
+        <span><i class="dot y"></i> Можливе відключення / підключення</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="ad-dock" id="adDock">
+    <div class="ad-card" id="adCard">
+      <div class="ad-header">
+        <span id="adBadgeLabel">Реклама / Оголошення</span>
+        <span id="adCounter">1 / 4</span>
+      </div>
+      <div id="adBody"></div>
+      <div class="ad-dots" id="adDots"></div>
+    </div>
+  </div>
+
+  <script>
+    const OFF_BASE = "https://off.energy.mk.ua";
+    const OUTAGE_API_URL = "https://www.energy.mk.ua/outage/api/v1/outage";
+    const ADS_JSON_URL = "https://raw.githubusercontent.com/aleksandrstarodubec7-ship-it/mk-gpv-apk/main/ads.json";
+    const ADS_REFRESH_TTL_MS = 4 * 60 * 60 * 1000; // 4 години
+    const SUBQUEUES = ["1.1", "1.2", "2.1", "2.2", "3.1", "3.2", "4.1", "4.2", "5.1", "5.2", "6.1", "6.2"];
+
+    const STORAGE_KEYS = {
+      queue: "mk_selected_queue",
+      userConfirmedChoice: "mk_user_confirmed_choice_v1",
+      schedule: "mk_cached_schedule_live",
+      fullScheduleMap: "mk_full_schedule_map_v1",
+      fullWorksMap: "mk_full_works_map_v1",
+      bannersCache: "mk_banners_cache_v4",
+      addresses: "mk_saved_addresses_v2",
+      settings: "mk_app_settings_v3",
+      sentNotifs: "mk_sent_notifications_v1"
+    };
+
+    try {
+      localStorage.removeItem("mk_banners_cache_v1");
+      localStorage.removeItem("mk_banners_cache_v2");
+      localStorage.removeItem("mk_banners_cache_v3");
+    } catch (_) {}
+
+    let settings = loadSettings();
+    let savedAddresses = loadSavedAddresses();
+    let sentNotifs = loadSentNotifs();
+    let selectedQueue = localStorage.getItem(STORAGE_KEYS.queue) || "4.1";
+    let hasUserConfirmedChoice = localStorage.getItem(STORAGE_KEYS.userConfirmedChoice) === "1";
+    let scheduleData = null;
+    let isOfflineMode = false;
+    let lastSyncedLabel = "";
+    let changedSlotIndices = new Set();
+    let activeDay = "today";
+
+    const selFilii = document.getElementById("selFilii");
+    const selNs = document.getElementById("selNs");
+    const selStreet = document.getElementById("selStreet");
+    const selDom = document.getElementById("selDom");
+    const btnFindQueue = document.getElementById("btnFindQueue");
+    const addrStatus = document.getElementById("addrStatus");
+    const addrResult = document.getElementById("addrResult");
+    const addrText = document.getElementById("addrText");
+    const queueTags = document.getElementById("queueTags");
+    const notifyStatus = document.getElementById("notifyStatus");
+
+    function loadJsonStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    function saveJsonStorage(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch (_) {}
+    }
+
+    function loadSettings() {
+      return Object.assign(
+        { autoRefresh: true, quietEnabled: true, quietStart: "22:00", quietEnd: "08:00" },
+        loadJsonStorage(STORAGE_KEYS.settings, {})
+      );
+    }
+
+    function saveSettings() {
+      saveJsonStorage(STORAGE_KEYS.settings, settings);
+      syncConfigToAndroid();
+    }
+
+    function isQuietTimeNow() {
+      if (!settings.quietEnabled) return false;
+      const startStr = settings.quietStart || "22:00";
+      const endStr = settings.quietEnd || "08:00";
+      const [sh, sm] = startStr.split(":").map(Number);
+      const [eh, em] = endStr.split(":").map(Number);
+      if (Number.isNaN(sh) || Number.isNaN(eh)) return false;
+
+      const now = new Date();
+      const curMins = now.getHours() * 60 + now.getMinutes();
+      const startMins = sh * 60 + (sm || 0);
+      const endMins = eh * 60 + (em || 0);
+
+      if (startMins === endMins) return true;
+      if (startMins < endMins) {
+        return curMins >= startMins && curMins < endMins;
+      }
+      return curMins >= startMins || curMins < endMins;
+    }
+
+    function loadSavedAddresses() {
+      const arr = loadJsonStorage(STORAGE_KEYS.addresses, []);
+      return Array.isArray(arr) ? arr : [];
+    }
+
+    function saveSavedAddresses() {
+      saveJsonStorage(STORAGE_KEYS.addresses, savedAddresses);
+      renderSavedAddresses();
+      syncConfigToAndroid();
+    }
+
+    function loadSentNotifs() {
+      const obj = loadJsonStorage(STORAGE_KEYS.sentNotifs, {});
+      return obj && typeof obj === "object" ? obj : {};
+    }
+
+    function saveSentNotifs() {
+      saveJsonStorage(STORAGE_KEYS.sentNotifs, sentNotifs);
+    }
+
+    function markUserChoiceSaved() {
+      hasUserConfirmedChoice = true;
+      localStorage.setItem(STORAGE_KEYS.userConfirmedChoice, "1");
+      syncConfigToAndroid();
+    }
+
+    function syncConfigToAndroid() {
+      const matchedAddr = savedAddresses.find((a) => a.gpv === selectedQueue) || savedAddresses[0] || null;
+      const payload = {
+        queue: selectedQueue,
+        domId: matchedAddr ? String(matchedAddr.domId || "") : "",
+        branchId: matchedAddr ? String(matchedAddr.branchId || "") : "",
+        settlement: matchedAddr ? matchedAddr.settlement : "",
+        street: matchedAddr ? matchedAddr.street : "",
+        house: matchedAddr ? matchedAddr.house : "",
+        addrLabel: matchedAddr ? matchedAddr.label : "",
+        autoRefresh: Boolean(settings.autoRefresh),
+        quietEnabled: Boolean(settings.quietEnabled),
+        quietStart: settings.quietStart || "22:00",
+        quietEnd: settings.quietEnd || "08:00"
+      };
+      if (window.AndroidBridge && typeof window.AndroidBridge.saveMonitorConfig === "function") {
+        window.AndroidBridge.saveMonitorConfig(JSON.stringify(payload));
+      }
+    }
+
+    function closeSettingsAndGoHome() {
+      document.getElementById("settingsPanel").classList.remove("open");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      syncConfigToAndroid();
+      loadSchedule();
+      loadWorks();
+    }
+
+    async function showSystemNotification(title, body, tag) {
+      if (isQuietTimeNow() && !String(tag || "").startsWith("test_")) return false;
+      if (window.AndroidBridge && typeof window.AndroidBridge.showNotification === "function") {
+        window.AndroidBridge.showNotification(title, body);
+        return true;
+      }
+      return false;
+    }
+
+    function normalizeState(st) {
+      const val = String(st || "").toUpperCase().replace(/-/g, "_").trim();
+      if (
+        val === "RED" ||
+        val.includes("SURE_OFF") ||
+        val === "CURRENT" ||
+        val === "ON_RED" ||
+        val === "АКТУАЛЬНЕ" ||
+        val.includes("ACTUAL") ||
+        val.includes("EMERG")
+      ) {
+        return "red";
+      }
+      if (
+        val === "PLANNED" ||
+        val === "OFF" ||
+        val === "ITEM_OFF" ||
+        val === "ЗАПЛАНОВАНЕ" ||
+        val.includes("OUTAGE") ||
+        val.includes("DISABLE") ||
+        val.includes("PLAN")
+      ) {
+        return "planned";
+      }
+      if (
+        val === "YELLOW" ||
+        val.includes("PROBABLY") ||
+        val.includes("POSSIBLE") ||
+        val === "МОЖЛИВЕ"
+      ) {
+        return "yellow";
+      }
+      return "green";
+    }
+
+    function mapApiTypeToSlot(rawType) {
+      return normalizeState(rawType);
+    }
+
+    function stateHumanName(st) {
+      const norm = normalizeState(st);
+      if (norm === "red") return "Актуальне відключення";
+      if (norm === "planned") return "Заплановане відключення";
+      if (norm === "yellow") return "Можливе відключення / підключення";
+      return "Є світло";
+    }
+
+    function formatSlotTime(idx) {
+      const startMins = idx * 30;
+      const endMins = startMins + 30;
+      const fmt = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+      return `${fmt(startMins)}–${fmt(endMins)}`;
+    }
+
+    function getCurrentSlotIndex() {
+      const now = new Date();
+      return now.getHours() * 2 + (now.getMinutes() >= 30 ? 1 : 0);
+    }
+
+    function formatUaDateTime(rawStr) {
+      if (!rawStr) return "—";
+      const d = new Date(rawStr);
+      if (Number.isNaN(d.getTime())) return String(rawStr).trim();
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function formatCountdownText(targetDate, nowDate) {
+      const diffSec = Math.max(0, Math.floor((targetDate.getTime() - nowDate.getTime()) / 1000));
+      const hours = Math.floor(diffSec / 3600);
+      const mins = Math.floor((diffSec % 3600) / 60);
+      const secs = diffSec % 60;
+      if (hours > 0) {
+        return `${hours} год ${String(mins).padStart(2, "0")} хв ${String(secs).padStart(2, "0")} с`;
+      }
+      return `${mins} хв ${String(secs).padStart(2, "0")} с`;
+    }
+
+    function formatDayKey(d) {
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    }
+
+    function resolveScheduleDayKey(fromStr) {
+      if (!fromStr) return "";
+      const parsed = new Date(fromStr);
+      if (!Number.isNaN(parsed.getTime())) {
+        return formatDayKey(parsed);
+      }
+      return String(fromStr).slice(0, 10);
+    }
+
+    function updateHeaderBadge() {
+      const badge = document.getElementById("sourceBadge");
+      if (isOfflineMode) {
+        badge.classList.add("offline");
+        badge.textContent = lastSyncedLabel
+          ? `Офлайн • Збережено: ${lastSyncedLabel}`
+          : "Офлайн • Кешовані дані";
+      } else {
+        badge.classList.remove("offline");
+        badge.textContent = "Прямі дані • off.energy.mk.ua";
+      }
+    }
+
+    function extractTomorrowBlock(data) {
+      if (!data || typeof data !== "object") return null;
+      const tm = data.tomorrow;
+      if (tm && typeof tm === "object" && Object.keys(tm).length > 0) {
+        return tm;
+      }
+      return null;
+    }
+
+    function hasValidTomorrow(data) {
+      const tm = extractTomorrowBlock(data);
+      if (!tm) return false;
+      const qSlots = tm[selectedQueue] || Object.values(tm)[0];
+      return Array.isArray(qSlots) && qSlots.length === 48;
+    }
+
+    function applyCachedScheduleFallback() {
+      const map = loadJsonStorage(STORAGE_KEYS.fullScheduleMap, {});
+      const entry = map[selectedQueue];
+      if (entry && entry.data) {
+        scheduleData = entry.data;
+        isOfflineMode = true;
+        lastSyncedLabel = entry.savedAt ? formatUaDateTime(entry.savedAt) : "";
+        return true;
+      }
+
+      const slotCache = loadJsonStorage(STORAGE_KEYS.schedule, null);
+      if (slotCache && slotCache.byQueue && Array.isArray(slotCache.byQueue[selectedQueue])) {
+        scheduleData = {
+          today: { [selectedQueue]: slotCache.byQueue[selectedQueue] },
+          tomorrow: null
+        };
+        isOfflineMode = true;
+        return true;
+      }
+      return false;
+    }
+
+    function renderSavedAddresses() {
+      const section = document.getElementById("savedSection");
+      const listEl = document.getElementById("savedList");
+      if (!savedAddresses.length) {
+        section.style.display = "none";
+        return;
+      }
+      section.style.display = "block";
+      listEl.innerHTML = "";
+      savedAddresses.forEach((item, idx) => {
+        const chip = document.createElement("div");
+        chip.className = "saved-chip" + (item.gpv === selectedQueue ? " active" : "");
+
+        const btn = document.createElement("button");
+        btn.className = "saved-chip-btn";
+        btn.textContent = `${item.label} (${item.gpv || "—"})`;
+        btn.onclick = () => {
+          if (item.gpv) {
+            selectedQueue = item.gpv;
+            localStorage.setItem(STORAGE_KEYS.queue, item.gpv);
+          }
+          markUserChoiceSaved();
+          showActiveAddressBanner(item);
+          renderQueueButtons();
+          renderSavedAddresses();
+          closeSettingsAndGoHome();
+        };
+
+        const del = document.createElement("button");
+        del.className = "btn-danger";
+        del.textContent = "×";
+        del.onclick = () => {
+          savedAddresses.splice(idx, 1);
+          saveSavedAddresses();
+          loadWorks();
+        };
+
+        chip.appendChild(btn);
+        chip.appendChild(del);
+        listEl.appendChild(chip);
+      });
+    }
+
+    function showActiveAddressBanner(item) {
+      if (!item) return;
+      addrText.textContent = item.label;
+      queueTags.innerHTML = "";
+      if (item.gpv) queueTags.innerHTML += `<span class="q-tag">ГПВ: ${item.gpv}</span>`;
+      if (item.sgav) queueTags.innerHTML += `<span class="q-tag">СГАВ: ${item.sgav}</span>`;
+      if (item.gav) queueTags.innerHTML += `<span class="q-tag">ГАВ: ${item.gav}</span>`;
+      addrResult.classList.add("show");
+    }
+
+    function renderQueueButtons() {
+      const bar = document.getElementById("queuesBar");
+      bar.innerHTML = "";
+      SUBQUEUES.forEach((q) => {
+        const btn = document.createElement("button");
+        btn.className = "q-btn" + (q === selectedQueue ? " active" : "");
+        btn.textContent = q;
+        btn.onclick = () => {
+          selectedQueue = q;
+          localStorage.setItem(STORAGE_KEYS.queue, q);
+          changedSlotIndices = new Set();
+          markUserChoiceSaved();
+          renderQueueButtons();
+          renderSavedAddresses();
+          closeSettingsAndGoHome();
+        };
+        bar.appendChild(btn);
+      });
+    }
+
+    function sendOnceNotification(uniqueKey, title, body) {
+      if (sentNotifs[uniqueKey]) return;
+      sentNotifs[uniqueKey] = Date.now();
+      saveSentNotifs();
+      showSystemNotification(title, body, uniqueKey);
+    }
+
+    function detectScheduleChanges(prevSlots, nextSlots, schedId) {
+      if (!Array.isArray(prevSlots) || !Array.isArray(nextSlots)) return;
+      const newlyChanged = [];
+      const diffSet = new Set();
+      for (let i = 0; i < 48; i++) {
+        if (normalizeState(prevSlots[i]) !== normalizeState(nextSlots[i])) {
+          diffSet.add(i);
+          newlyChanged.push(`${formatSlotTime(i)} (${stateHumanName(nextSlots[i])})`);
+        }
+      }
+      if (diffSet.size > 0) {
+        changedSlotIndices = diffSet;
+        const sig = `gpv_change_${schedId || "today"}_${selectedQueue}_${nextSlots.join("")}`;
+        sendOnceNotification(
+          sig,
+          "Зміна по вашій підгрупі",
+          `Підчерга ${selectedQueue}: оновлено інтервали ${newlyChanged.slice(0, 6).join(", ")}`
+        );
+      }
+    }
+
+    function getSlotsForDay(dayKey) {
+      if (!scheduleData) return Array(48).fill("green");
+      if (dayKey === "tomorrow") {
+        const tm = extractTomorrowBlock(scheduleData);
+        if (!tm) return Array(48).fill("green");
+        const rawTm = tm[selectedQueue] || Object.values(tm)[0] || Array(48).fill("green");
+        return rawTm.map(normalizeState);
+      }
+      if (!scheduleData.today) return Array(48).fill("green");
+      const raw = scheduleData.today[selectedQueue] || Array(48).fill("green");
+      return raw.map(normalizeState);
+    }
+
+    function updateStatusBannerOnly() {
+      if (!scheduleData) return;
+      const todaySlots = getSlotsForDay("today");
+      const now = new Date();
+      const nowIdx = getCurrentSlotIndex();
+      const curState = todaySlots[nowIdx] || "green";
+
+      const banner = document.getElementById("statusBanner");
+      const main = document.getElementById("statusMain");
+      const sub = document.getElementById("statusSub");
+
+      banner.className = `status-banner ${curState}`;
+      main.textContent =
+        curState === "red"
+          ? `Підчерга ${selectedQueue}: Зараз актуальне відключення`
+          : curState === "planned"
+            ? `Підчерга ${selectedQueue}: Заплановане відключення`
+            : curState === "yellow"
+              ? `Підчерга ${selectedQueue}: Можливе відключення / підключення`
+              : `Підчерга ${selectedQueue}: Світло є`;
+
+      let nextIdx = -1;
+      for (let i = nowIdx + 1; i < 48; i++) {
+        if (todaySlots[i] !== curState) {
+          nextIdx = i;
+          break;
+        }
+      }
+
+      const offlineNote = isOfflineMode ? " • Показано збережені дані (без інтернету)" : "";
+
+      if (nextIdx !== -1) {
+        const nextHour = Math.floor((nextIdx * 30) / 60) % 24;
+        const nextMin = (nextIdx * 30) % 60;
+        const nextTimeStr = `${String(nextHour).padStart(2, "0")}:${String(nextMin).padStart(2, "0")}`;
+        const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), nextHour, nextMin, 0, 0);
+        const nextSt = todaySlots[nextIdx];
+        const nextLabel =
+          nextSt === "red"
+            ? "актуальне вимкнення"
+            : nextSt === "planned"
+              ? "заплановане вимкнення"
+              : nextSt === "yellow"
+                ? "можливе відключення / підключення"
+                : "ввімкнення";
+        sub.textContent = `Наступна зміна (${nextLabel}) о ${nextTimeStr} • Залишилось: ${formatCountdownText(targetDate, now)}${offlineNote}`;
+      } else {
+        sub.textContent = `До кінця поточної доби змін не заплановано${offlineNote}`;
+      }
+    }
+
+    function renderSchedule() {
+      updateHeaderBadge();
+      if (!scheduleData) {
+        document.getElementById("statusMain").textContent = `Підчерга ${selectedQueue}: Немає зв'язку з мережею`;
+        document.getElementById("statusSub").textContent = "Збережених даних для цієї черги ще немає. Підключіть інтернет для завантаження.";
+        return;
+      }
+      updateStatusBannerOnly();
+
+      const slots = getSlotsForDay(activeDay);
+      const nowIdx = getCurrentSlotIndex();
+
+      const grid = document.getElementById("slotsGrid");
+      grid.innerHTML = "";
+      slots.forEach((st, idx) => {
+        const div = document.createElement("div");
+        const isNow = activeDay === "today" && idx === nowIdx;
+        const isChanged = activeDay === "today" && changedSlotIndices.has(idx);
+        div.className = `slot ${st}` + (isNow ? " now" : "") + (isChanged ? " changed" : "");
+        const stateLabel =
+          st === "red"
+            ? "Актуальне"
+            : st === "planned"
+              ? "Заплановане"
+              : st === "yellow"
+                ? "Можливе відкл./підкл."
+                : "Є світло";
+        const nowPrefix = isNow ? "Зараз • " : "";
+        div.innerHTML = `${formatSlotTime(idx)}<span class="slot-state">${nowPrefix}${stateLabel}</span>`;
+        grid.appendChild(div);
+      });
+    }
+
+    async function loadSchedule() {
+      let prevSlots = null;
+      let prevSchedId = null;
+      const slotCache = loadJsonStorage(STORAGE_KEYS.schedule, {});
+      if (slotCache && slotCache.byQueue && slotCache.byQueue[selectedQueue]) {
+        prevSlots = slotCache.byQueue[selectedQueue];
+        prevSchedId = Array.isArray(slotCache.scheduleIds) ? slotCache.scheduleIds[0] : null;
+      }
+
+      try {
+        const [qResp, sResp, aResp] = await Promise.all([
+          fetch(`${OFF_BASE}/api/outage-queue/by-type/3?_=${Date.now()}`, { cache: "no-store" }),
+          fetch(`${OFF_BASE}/api/schedule/time-series?_=${Date.now()}`, { cache: "no-store" }),
+          fetch(`${OFF_BASE}/api/v2/schedule/active?_=${Date.now()}`, { cache: "no-store" })
+        ]);
+        if (!qResp.ok || !sResp.ok || !aResp.ok) throw new Error("Network error");
+
+        const [queuesList, seriesList, activeList] = await Promise.all([
+          qResp.json(),
+          sResp.json(),
+          aResp.json()
+        ]);
+
+        const idToName = {};
+        if (Array.isArray(queuesList)) {
+          queuesList.forEach((q) => {
+            if (q && q.name && q.id !== undefined) {
+              idToName[Number(q.id)] = String(q.name).trim();
+            }
+          });
+        }
+
+        const slotIdxBySeriesId = {};
+        if (Array.isArray(seriesList)) {
+          seriesList.forEach((s, i) => {
+            if (!s || s.id === undefined) return;
+            const startStr = String(s.start || "");
+            const parts = startStr.split(":");
+            const hh = Number(parts[0]);
+            const mm = Number(parts[1]);
+            if (!Number.isNaN(hh)) {
+              slotIdxBySeriesId[Number(s.id)] = Math.min(47, Math.max(0, hh * 2 + ((mm || 0) >= 30 ? 1 : 0)));
+            } else {
+              const byId = Number(s.id) - 1;
+              slotIdxBySeriesId[Number(s.id)] = byId >= 0 && byId < 48 ? byId : Math.min(47, i);
+            }
+          });
+        }
+
+        const now = new Date();
+        const todayKey = formatDayKey(now);
+        const tomorrowDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+        const tomorrowKey = formatDayKey(tomorrowDate);
+
+        const todayMap = {};
+        const tomorrowMap = {};
+        SUBQUEUES.forEach((q) => {
+          todayMap[q] = Array(48).fill("green");
+          tomorrowMap[q] = Array(48).fill("green");
+        });
+        let hasTomorrow = false;
+
+        const priorityRank = { green: 0, yellow: 1, planned: 2, red: 3 };
+
+        if (Array.isArray(activeList)) {
+          activeList.forEach((item) => {
+            if (!item || !Array.isArray(item.series)) return;
+            const dayKey = resolveScheduleDayKey(item.from);
+
+            item.series.forEach((entry) => {
+              if (!entry) return;
+              const qName = idToName[Number(entry.outage_queue_id)];
+              if (!qName) return;
+
+              let slotIdx = slotIdxBySeriesId[Number(entry.time_series_id)];
+              if (slotIdx === undefined) {
+                const rawSeriesId = Number(entry.time_series_id);
+                if (rawSeriesId >= 1 && rawSeriesId <= 48) {
+                  slotIdx = rawSeriesId - 1;
+                }
+              }
+              if (slotIdx === undefined || slotIdx < 0 || slotIdx > 47) return;
+
+              const mapped = mapApiTypeToSlot(entry.type);
+
+              if (dayKey === todayKey || !dayKey) {
+                if (!todayMap[qName]) todayMap[qName] = Array(48).fill("green");
+                if (priorityRank[mapped] > priorityRank[todayMap[qName][slotIdx] || "green"]) {
+                  todayMap[qName][slotIdx] = mapped;
+                }
+              } else if (dayKey === tomorrowKey) {
+                hasTomorrow = true;
+                if (!tomorrowMap[qName]) tomorrowMap[qName] = Array(48).fill("green");
+                if (priorityRank[mapped] > priorityRank[tomorrowMap[qName][slotIdx] || "green"]) {
+                  tomorrowMap[qName][slotIdx] = mapped;
+                }
+              }
+            });
+          });
+        }
+
+        scheduleData = {
+          today: todayMap,
+          tomorrow: hasTomorrow ? tomorrowMap : null,
+          source: "off.energy.mk.ua"
+        };
+        isOfflineMode = false;
+        const nowIso = new Date().toISOString();
+        lastSyncedLabel = formatUaDateTime(nowIso);
+
+        const fullMap = loadJsonStorage(STORAGE_KEYS.fullScheduleMap, {});
+        fullMap[selectedQueue] = { data: scheduleData, savedAt: nowIso };
+        saveJsonStorage(STORAGE_KEYS.fullScheduleMap, fullMap);
+
+        const nextSlots = getSlotsForDay("today");
+        const nextSchedId = todayKey;
+        if (prevSlots && (!prevSchedId || !nextSchedId || prevSchedId === nextSchedId)) {
+          detectScheduleChanges(prevSlots, nextSlots, nextSchedId);
+        }
+
+        const byQueue = Object.assign({}, slotCache.byQueue || {}, { [selectedQueue]: nextSlots });
+        saveJsonStorage(STORAGE_KEYS.schedule, { scheduleIds: [todayKey], byQueue });
+
+        const tabTomorrow = document.getElementById("tabTomorrow");
+        if (hasValidTomorrow(scheduleData)) {
+          tabTomorrow.disabled = false;
+          tabTomorrow.textContent = "Завтра";
+          const tomorrowSlots = getSlotsForDay("tomorrow");
+          const tomorrowSig = `tomorrow_added_${tomorrowKey}_${selectedQueue}_${tomorrowSlots.join("")}`;
+          sendOnceNotification(
+            tomorrowSig,
+            "Додано графік на завтра",
+            `Оприлюднено графік відключень на завтра для підчерги ${selectedQueue}`
+          );
+        } else {
+          tabTomorrow.disabled = true;
+          tabTomorrow.textContent = "Завтра (ще не оприлюднено)";
+          activeDay = "today";
+          document.getElementById("tabToday").classList.add("active");
+          tabTomorrow.classList.remove("active");
+        }
+        renderSchedule();
+      } catch (_) {
+        applyCachedScheduleFallback();
+        const tabTomorrow = document.getElementById("tabTomorrow");
+        if (scheduleData && hasValidTomorrow(scheduleData)) {
+          tabTomorrow.disabled = false;
+          tabTomorrow.textContent = "Завтра";
+        } else {
+          tabTomorrow.disabled = true;
+          tabTomorrow.textContent = "Завтра (немає даних)";
+          activeDay = "today";
+        }
+        renderSchedule();
+      }
+    }
+
+    function isEmergencyWork(item) {
+      const t = `${item.rawType || ""} ${item.workType || ""} ${item.reason || ""}`.toLowerCase();
+      return (
+        t.includes("emerg") ||
+        t.includes("авар") ||
+        t.includes("avari") ||
+        t.includes("пошкодж")
+      );
+    }
+
+    function isGpvWorkItem(item) {
+      const raw = String(item.rawType || "").toUpperCase().trim();
+      if (raw === "GAO" || raw === "GPV" || raw === "SGAO") return true;
+      const t = `${item.workType || ""} ${item.reason || ""}`.toLowerCase();
+      return (
+        t.includes("графік погодинних") ||
+        t.includes("гпв") ||
+        t.includes("графіки відключень")
+      );
+    }
+
+    function notifyWorksChanges(cleanItems, worksCacheKey) {
+      if (!Array.isArray(cleanItems) || !cleanItems.length) return;
+      const emerg = cleanItems.filter(isEmergencyWork);
+      const planned = cleanItems.filter((w) => !isEmergencyWork(w));
+
+      if (emerg.length > 0) {
+        const sigE = emerg.map((w) => `${w.id || ""}|${w.startAt}|${w.finishAt}|${w.reason}`).join("||");
+        const keyE = `work_emerg_${worksCacheKey}_${sigE}`;
+        sendOnceNotification(
+          keyE,
+          "Зміна по АВАРІЙНИМ роботам",
+          `${emerg[0].reason || "Аварійне відключення"} (${emerg[0].startAt || "—"} – ${emerg[0].finishAt || "—"})`
+        );
+      }
+
+      if (planned.length > 0) {
+        const sigP = planned.map((w) => `${w.id || ""}|${w.startAt}|${w.finishAt}|${w.reason}`).join("||");
+        const keyP = `work_planned_${worksCacheKey}_${sigP}`;
+        sendOnceNotification(
+          keyP,
+          "Зміна по ЗАПЛАНОВАНИМ роботам",
+          `${planned[0].reason || "Планове відключення"} (${planned[0].startAt || "—"} – ${planned[0].finishAt || "—"})`
+        );
+      }
+    }
+
+    function renderWorksList(items, fromCache, worksCacheKey) {
+      const containerEl = document.getElementById("worksContainer");
+      const badgeEl = document.getElementById("worksCountBadge");
+      const cleanItems = (Array.isArray(items) ? items : []).filter((w) => !isGpvWorkItem(w));
+
+      badgeEl.textContent = cleanItems.length
+        ? `Записів: ${cleanItems.length}${fromCache ? " (кеш)" : ""}`
+        : fromCache ? "Немає робіт (кеш)" : "Немає робіт";
+
+      if (!cleanItems.length) {
+        containerEl.innerHTML = `<div style="font-size: 0.85rem; color: var(--muted);">Актуальних аварійних чи планових робіт (крім ГПВ) за адресою наразі немає.</div>`;
+        return;
+      }
+
+      if (!fromCache) {
+        notifyWorksChanges(cleanItems, worksCacheKey);
+      }
+
+      const rowsHtml = cleanItems
+        .map((w) => {
+          const emergency = isEmergencyWork(w);
+          return `
+            <tr>
+              <td><span class="work-badge ${emergency ? "" : "planned"}">${emergency ? "Аварійні" : "Планові"}</span></td>
+              <td class="td-nowrap">${w.startAt || "—"}</td>
+              <td class="td-nowrap">${w.finishAt || "—"}</td>
+              <td>${w.reason || w.workType || "Перерва в електропостачанні"}</td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      containerEl.innerHTML = `
+        <div class="works-table-wrap">
+          <table class="works-table">
+            <thead>
+              <tr>
+                <th>Вид робіт</th>
+                <th>Орієнтовний час початку</th>
+                <th>Орієнтовний час відновлення</th>
+                <th>Причина перерви</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    async function loadWorks() {
+      const badgeEl = document.getElementById("worksCountBadge");
+      const titleEl = document.getElementById("worksTitle");
+      const matchedAddr = savedAddresses.find((a) => a.gpv === selectedQueue) || savedAddresses[0] || null;
+
+      if (!matchedAddr || !matchedAddr.domId) {
+        titleEl.textContent = "🛠 Аварійні та планові роботи за адресою";
+        badgeEl.textContent = "Не вказано адресу";
+        document.getElementById("worksContainer").innerHTML = `<div style="font-size: 0.85rem; color: var(--muted);">Оберіть та збережіть адресу в налаштуваннях, щоб бачити аварійні та планові роботи по ній.</div>`;
+        return;
+      }
+
+      titleEl.textContent = `🛠 Аварійні та планові роботи • ${matchedAddr.label}`;
+      badgeEl.textContent = "Оновлення...";
+      const worksCacheKey = `${matchedAddr.domId}_${selectedQueue}`;
+      const worksMap = loadJsonStorage(STORAGE_KEYS.fullWorksMap, {});
+      const cached = worksMap[worksCacheKey];
+
+      const now = new Date();
+      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+      const endOfRange = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14, 23, 59, 59);
+
+      const payload = {
+        page: 1,
+        perPage: 50,
+        from: Math.floor(startOfToday.getTime() / 1000),
+        to: Math.floor(endOfRange.getTime() / 1000),
+        branch: Number(matchedAddr.branchId) || 0,
+        house_id: Number(matchedAddr.domId)
+      };
+
+      try {
+        const resp = await fetch(OUTAGE_API_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+          },
+          body: JSON.stringify(payload),
+          cache: "no-store"
+        });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const json = await resp.json();
+        const rawList = Array.isArray(json?.data) ? json.data : (Array.isArray(json) ? json : []);
+
+        const parsed = rawList
+          .map((row) => {
+            const rawType = String(row.type || "").toUpperCase().trim();
+            const workType = rawType === "PLAN" ? "Планові" : (rawType === "GAO" ? "Графіки відключень" : "Аварійні");
+            return {
+              id: row.id || "",
+              rawType,
+              workType,
+              startAt: formatUaDateTime(row.start_at),
+              finishAt: formatUaDateTime(row.finish_at),
+              reason: String(row.reason || "").trim()
+            };
+          })
+          .filter((item) => !isGpvWorkItem(item));
+
+        worksMap[worksCacheKey] = { items: parsed, savedAt: new Date().toISOString() };
+        saveJsonStorage(STORAGE_KEYS.fullWorksMap, worksMap);
+        renderWorksList(parsed, false, worksCacheKey);
+      } catch (_) {
+        if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
+          renderWorksList(cached.items, true, worksCacheKey);
+        } else {
+          badgeEl.textContent = "Немає робіт";
+          document.getElementById("worksContainer").innerHTML = `<div style="font-size: 0.85rem; color: var(--muted);">Актуальних аварійних чи планових робіт (крім ГПВ) за адресою наразі немає.</div>`;
+        }
+      }
+    }
+
+    function extractArrayList(raw) {
+      if (Array.isArray(raw)) return raw;
+      if (raw && typeof raw === "object") {
+        if (Array.isArray(raw.data)) return raw.data;
+        if (Array.isArray(raw.items)) return raw.items;
+        if (Array.isArray(raw.results)) return raw.results;
+      }
+      return [];
+    }
+
+    function pickAnyField(obj, keys) {
+      if (!obj || typeof obj !== "object") return "";
+      for (const k of keys) {
+        if (obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== "") {
+          return String(obj[k]).trim();
+        }
+      }
+      return "";
+    }
+
+    async function loadFilii() {
+      addrStatus.textContent = "";
+      try {
+        const resp = await fetch(`${OFF_BASE}/api/addr/filii`, { cache: "no-store" });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const rawData = await resp.json();
+        const list = extractArrayList(rawData);
+
+        selFilii.innerHTML = `<option value="">— Оберіть дільницю —</option>`;
+        list.forEach((f) => {
+          const id = pickAnyField(f, ["idfilial", "idfilii", "id_filii", "filia_id", "id"]);
+          const name = pickAnyField(f, ["fullname", "nazfilii", "naz_filii", "nazva", "name", "title"]);
+          if (id && name) {
+            const opt = document.createElement("option");
+            opt.value = id;
+            opt.textContent = name;
+            selFilii.appendChild(opt);
+          }
+        });
+      } catch (_) {
+        selFilii.innerHTML = `<option value="">Офлайн (потрібен інтернет для пошуку)</option>`;
+      }
+    }
+
+    selFilii.onchange = async () => {
+      const id = selFilii.value;
+      addrStatus.textContent = "";
+      selNs.innerHTML = `<option value="">Завантаження...</option>`;
+      selNs.disabled = true;
+      selStreet.innerHTML = `<option value="">Спочатку оберіть населений пункт</option>`;
+      selStreet.disabled = true;
+      selDom.innerHTML = `<option value="">Спочатку оберіть вулицю</option>`;
+      selDom.disabled = true;
+      btnFindQueue.disabled = true;
+      if (!id) {
+        selNs.innerHTML = `<option value="">Спочатку оберіть дільницю</option>`;
+        return;
+      }
+
+      try {
+        const resp = await fetch(`${OFF_BASE}/api/addr/filii/${encodeURIComponent(id)}/ns`, { cache: "no-store" });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const rawData = await resp.json();
+        const list = extractArrayList(rawData);
+
+        selNs.innerHTML = `<option value="">— Оберіть населений пункт —</option>`;
+        let addedCount = 0;
+        list.forEach((n) => {
+          const nsId = pickAnyField(n, ["idnaspunkt", "id_naspunkt", "ns_id", "id"]);
+          const nsName = pickAnyField(n, ["naznaspunkt", "naz_naspunkt", "fullname", "nazva", "name", "title"]);
+          if (nsId && nsName) {
+            const opt = document.createElement("option");
+            opt.value = nsId;
+            opt.textContent = nsName;
+            selNs.appendChild(opt);
+            addedCount++;
+          }
+        });
+
+        if (addedCount > 0) {
+          selNs.disabled = false;
+        } else {
+          selNs.innerHTML = `<option value="">Населених пунктів не знайдено</option>`;
+          addrStatus.textContent = "Для обраної дільниці список населених пунктів порожній";
+        }
+      } catch (_) {
+        selNs.innerHTML = `<option value="">Помилка завантаження населених пунктів</option>`;
+        addrStatus.textContent = "Не вдалося отримати список населених пунктів";
+      }
+    };
+
+    selNs.onchange = async () => {
+      const id = selNs.value;
+      addrStatus.textContent = "";
+      selStreet.innerHTML = `<option value="">Завантаження вулиць...</option>`;
+      selStreet.disabled = true;
+      selDom.innerHTML = `<option value="">Спочатку оберіть вулицю</option>`;
+      selDom.disabled = true;
+      btnFindQueue.disabled = true;
+      if (!id) {
+        selStreet.innerHTML = `<option value="">Спочатку оберіть населений пункт</option>`;
+        return;
+      }
+
+      try {
+        const resp = await fetch(`${OFF_BASE}/api/addr/ns/${encodeURIComponent(id)}/street`, { cache: "no-store" });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const rawData = await resp.json();
+        const list = extractArrayList(rawData);
+
+        selStreet.innerHTML = `<option value="">— Оберіть вулицю —</option>`;
+        let addedCount = 0;
+        list.forEach((s) => {
+          const stId = pickAnyField(s, ["idstreet", "id_street", "street_id", "id"]);
+          const stName = pickAnyField(s, ["nazstreet", "naz_street", "fullname", "nazva", "name", "title"]);
+          if (stId && stName) {
+            const opt = document.createElement("option");
+            opt.value = stId;
+            opt.textContent = stName;
+            selStreet.appendChild(opt);
+            addedCount++;
+          }
+        });
+
+        if (addedCount > 0) {
+          selStreet.disabled = false;
+        } else {
+          selStreet.innerHTML = `<option value="">Вулиць не знайдено</option>`;
+        }
+      } catch (_) {
+        selStreet.innerHTML = `<option value="">Помилка завантаження вулиць</option>`;
+      }
+    };
+
+    selStreet.onchange = async () => {
+      const id = selStreet.value;
+      addrStatus.textContent = "";
+      selDom.innerHTML = `<option value="">Завантаження будинків...</option>`;
+      selDom.disabled = true;
+      btnFindQueue.disabled = true;
+      if (!id) {
+        selDom.innerHTML = `<option value="">Спочатку оберіть вулицю</option>`;
+        return;
+      }
+
+      try {
+        const resp = await fetch(`${OFF_BASE}/api/addr/street/${encodeURIComponent(id)}/dom`, { cache: "no-store" });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const rawData = await resp.json();
+        const list = extractArrayList(rawData);
+
+        selDom.innerHTML = `<option value="">— Оберіть будинок —</option>`;
+        let addedCount = 0;
+        list.forEach((d) => {
+          const dId = pickAnyField(d, ["iddom", "id_dom", "dom_id", "id"]);
+          const dName = pickAnyField(d, ["nazdom", "naz_dom", "fullname", "nazva", "name", "number", "title"]);
+          if (dId && dName) {
+            const opt = document.createElement("option");
+            opt.value = dId;
+            opt.textContent = dName;
+            selDom.appendChild(opt);
+            addedCount++;
+          }
+        });
+
+        if (addedCount > 0) {
+          selDom.disabled = false;
+        } else {
+          selDom.innerHTML = `<option value="">Будинків не знайдено</option>`;
+        }
+      } catch (_) {
+        selDom.innerHTML = `<option value="">Помилка завантаження будинків</option>`;
+      }
+    };
+
+    selDom.onchange = () => {
+      btnFindQueue.disabled = !selDom.value;
+    };
+
+    btnFindQueue.onclick = async () => {
+      const domId = selDom.value;
+      if (!domId) return;
+      btnFindQueue.disabled = true;
+      addrStatus.textContent = "Визначаємо чергу...";
+      try {
+        const resp = await fetch(`${OFF_BASE}/api/addr/dom/${encodeURIComponent(domId)}/outage-queue`, { cache: "no-store" });
+        const rawData = await resp.json();
+        addrStatus.textContent = "";
+
+        const items = Array.isArray(rawData) ? rawData : (Array.isArray(rawData?.data) ? rawData.data : []);
+        let gpv = "";
+        let sgav = "";
+        let gav = "";
+
+        items.forEach((entry) => {
+          const qObj = entry?.outage_queue || entry?.queue || entry || {};
+          const qType = Number(qObj.outage_type_id ?? entry?.outage_type_id ?? 0);
+          const qName = String(qObj.name ?? entry?.name ?? "").trim();
+          if (!qName) return;
+          if (qType === 3 || SUBQUEUES.includes(qName)) {
+            if (!gpv) gpv = qName;
+          } else if (qType === 2 || qName.toLowerCase().includes("сгав")) {
+            if (!sgav) sgav = qName;
+          } else if (qType === 1 || qName.toLowerCase().includes("гав")) {
+            if (!gav) gav = qName;
+          }
+        });
+
+        const branchId = selFilii.value || "";
+        const settlementText = selNs.options[selNs.selectedIndex].text;
+        const streetText = selStreet.options[selStreet.selectedIndex].text;
+        const houseText = selDom.options[selDom.selectedIndex].text;
+        const fullAddr = `${settlementText}, ${streetText}, буд. ${houseText}`;
+
+        const entry = {
+          branchId,
+          domId,
+          settlement: settlementText,
+          street: streetText,
+          house: houseText,
+          label: fullAddr,
+          gpv,
+          sgav,
+          gav
+        };
+
+        savedAddresses = [entry, ...savedAddresses.filter((x) => x.domId !== domId)].slice(0, 8);
+        saveSavedAddresses();
+
+        if (gpv) {
+          selectedQueue = gpv;
+          localStorage.setItem(STORAGE_KEYS.queue, gpv);
+          changedSlotIndices = new Set();
+          renderQueueButtons();
+        }
+        markUserChoiceSaved();
+        showActiveAddressBanner(entry);
+        btnFindQueue.disabled = false;
+        closeSettingsAndGoHome();
+      } catch (_) {
+        addrStatus.textContent = "Помилка отримання черги";
+        btnFindQueue.disabled = false;
+      }
+    };
+
+    document.getElementById("btnToggleSettings").onclick = () => {
+      document.getElementById("settingsPanel").classList.toggle("open");
+    };
+
+    document.getElementById("btnRefreshNow").onclick = () => {
+      loadSchedule();
+      loadWorks();
+    };
+
+    const optAutoRefresh = document.getElementById("optAutoRefresh");
+    const optQuietEnabled = document.getElementById("optQuietEnabled");
+    const inpQuietStart = document.getElementById("inpQuietStart");
+    const inpQuietEnd = document.getElementById("inpQuietEnd");
+
+    function applyQuietUiState() {
+      optAutoRefresh.checked = Boolean(settings.autoRefresh);
+      optQuietEnabled.checked = Boolean(settings.quietEnabled);
+      inpQuietStart.value = settings.quietStart || "22:00";
+      inpQuietEnd.value = settings.quietEnd || "08:00";
+      inpQuietStart.disabled = !settings.quietEnabled;
+      inpQuietEnd.disabled = !settings.quietEnabled;
+    }
+
+    applyQuietUiState();
+
+    document.getElementById("btnTestNotify").onclick = async () => {
+      notifyStatus.textContent = "Надсилаємо тестове сповіщення...";
+      const ok = await showSystemNotification(
+        "Зміна по вашій підгрупі",
+        `Тестове сповіщення для підчерги ${selectedQueue}`,
+        "test_notify_" + Date.now()
+      );
+      notifyStatus.textContent = ok
+        ? "Надіслано — перевірте шторку сповіщень зверху."
+        : "Не вдалося надіслати (перевірте дозвіл на сповіщення у налаштуваннях телефону).";
+    };
+
+    optAutoRefresh.onchange = () => {
+      settings.autoRefresh = optAutoRefresh.checked;
+      saveSettings();
+    };
+
+    optQuietEnabled.onchange = () => {
+      settings.quietEnabled = optQuietEnabled.checked;
+      applyQuietUiState();
+      saveSettings();
+    };
+
+    inpQuietStart.onchange = () => {
+      settings.quietStart = inpQuietStart.value || "22:00";
+      saveSettings();
+    };
+
+    inpQuietEnd.onchange = () => {
+      settings.quietEnd = inpQuietEnd.value || "08:00";
+      saveSettings();
+    };
+
+    document.getElementById("btnResetAll").onclick = () => {
+      Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
+      settings = { autoRefresh: true, quietEnabled: true, quietStart: "22:00", quietEnd: "08:00" };
+      savedAddresses = [];
+      sentNotifs = {};
+      changedSlotIndices = new Set();
+      selectedQueue = "4.1";
+      hasUserConfirmedChoice = false;
+      scheduleData = null;
+      isOfflineMode = false;
+      addrResult.classList.remove("show");
+      applyQuietUiState();
+      renderSavedAddresses();
+      renderQueueButtons();
+      document.getElementById("settingsPanel").classList.add("open");
+      renderSchedule();
+      loadWorks();
+    };
+
+    document.getElementById("tabToday").onclick = () => {
+      activeDay = "today";
+      document.getElementById("tabToday").classList.add("active");
+      document.getElementById("tabTomorrow").classList.remove("active");
+      renderSchedule();
+    };
+    document.getElementById("tabTomorrow").onclick = () => {
+      if (!scheduleData || !hasValidTomorrow(scheduleData)) return;
+      activeDay = "tomorrow";
+      document.getElementById("tabTomorrow").classList.add("active");
+      document.getElementById("tabToday").classList.remove("active");
+      renderSchedule();
+    };
+
+    function openExternalLink(targetUrl) {
+      if (!targetUrl) return;
+      if (window.AndroidBridge && typeof window.AndroidBridge.openUrl === "function") {
+        window.AndroidBridge.openUrl(targetUrl);
+      } else {
+        window.open(targetUrl, "_blank", "noopener");
+      }
+    }
+
+    const DEFAULT_BANNERS = [
+      {
+        enabled: true,
+        badge: "Реклама",
+        title: "📢 Тут може бути ваша реклама",
+        text: "Замовити розміщення банера • Написати у Telegram @Barmaster123",
+        cta: "Telegram",
+        action: "link",
+        url: "https://t.me/Barmaster123"
+      },
+      {
+        enabled: true,
+        badge: "Вітання",
+        title: "🇺🇦 Слава Україні! Слава ЗСУ!",
+        text: "Дякуємо захисникам і захисницям за кожен день та світло",
+        cta: "Слава ЗСУ!",
+        action: "none",
+        url: "#"
+      }
+    ];
+
+    let bannerSlides = DEFAULT_BANNERS.slice();
+    let bannerIndex = 0;
+    let bannerTimer = null;
+    let bannerIntervalMs = 3000;
+    let bannerPaused = false;
+
+    function showMiniToast(msg) {
+      let el = document.getElementById("miniToast");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "miniToast";
+        el.style.cssText = "position:fixed;bottom:115px;left:50%;transform:translateX(-50%);background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;padding:10px 16px;border-radius:12px;font-size:0.86rem;font-weight:700;z-index:10000;box-shadow:0 6px 20px rgba(0,0,0,0.6);text-align:center;max-width:90%;";
+        document.body.appendChild(el);
+      }
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = "none"; }, 2800);
+    }
+
+    function handleSlideAction(slide, e) {
+      if (e && e.preventDefault) e.preventDefault();
+      if (slide.action === "none") return;
+
+      if (slide.action === "copy") {
+        const textToCopy = String(slide.copyText || slide.text || "").trim();
+        if (!textToCopy) return;
+        const doneMsg = slide.toastText || `Скопійовано: ${textToCopy}`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(textToCopy).then(() => showMiniToast(doneMsg)).catch(() => showMiniToast(doneMsg));
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = textToCopy;
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand("copy"); } catch (_) {}
+          document.body.removeChild(ta);
+          showMiniToast(doneMsg);
+        }
+        return;
+      }
+
+      const rawHref = (slide.url || slide.link || "").trim();
+      if (!rawHref || rawHref === "#") return;
+
+      if (rawHref === "#settings") {
+        document.getElementById("settingsPanel").classList.add("open");
+        document.getElementById("settingsPanel").scrollIntoView({ behavior: "smooth" });
+        return;
+      }
+
+      let targetUrl = rawHref;
+      if (/^\+?\d[\d\s\-()]{6,}$/.test(rawHref)) {
+        targetUrl = "tel:" + rawHref.replace(/[^\d+]/g, "");
+      } else if (rawHref.startsWith("@")) {
+        targetUrl = "https://t.me/" + rawHref.slice(1);
+      }
+
+      openExternalLink(targetUrl);
+    }
+
+    function renderBannerSlide() {
+      const body = document.getElementById("adBody");
+      const dots = document.getElementById("adDots");
+      const counter = document.getElementById("adCounter");
+      const badgeLabel = document.getElementById("adBadgeLabel");
+      if (!bannerSlides.length) return;
+
+      const slide = bannerSlides[bannerIndex % bannerSlides.length];
+      counter.textContent = `${(bannerIndex % bannerSlides.length) + 1} / ${bannerSlides.length}`;
+      if (badgeLabel) {
+        badgeLabel.textContent = slide.badge || "Реклама / Оголошення";
+      }
+
+      const href = slide.url || slide.link || "#";
+      const rawImgSrc = slide.image || slide.imageUrl || "";
+      const fourHourBucket = Math.floor(Date.now() / ADS_REFRESH_TTL_MS);
+      const imgSrc = rawImgSrc
+        ? `${rawImgSrc}${rawImgSrc.includes("?") ? "&" : "?"}v=${fourHourBucket}`
+        : "";
+
+      if (imgSrc) {
+        body.innerHTML = `<a class="ad-slide" id="adActiveLink" href="${href}"><img class="ad-slide-img" src="${imgSrc}" alt="${slide.title || "Банер"}" /></a>`;
+      } else {
+        body.innerHTML = `
+          <a class="ad-slide" id="adActiveLink" href="${href}">
+            <div class="ad-info">
+              <div class="ad-title">${slide.title || "Оголошення"}</div>
+              <div class="ad-desc">${slide.text || slide.description || ""}</div>
+            </div>
+            <span class="ad-cta">${slide.cta || "Перейти"}</span>
+          </a>
+        `;
+      }
+
+      const activeLink = document.getElementById("adActiveLink");
+      if (activeLink) {
+        activeLink.onclick = (e) => handleSlideAction(slide, e);
+      }
+
+      dots.innerHTML = "";
+      if (bannerSlides.length > 1) {
+        bannerSlides.forEach((_, idx) => {
+          const d = document.createElement("button");
+          d.className = "ad-dot" + (idx === bannerIndex ? " active" : "");
+          d.onclick = () => {
+            bannerIndex = idx;
+            renderBannerSlide();
+            restartBannerLoop();
+          };
+          dots.appendChild(d);
+        });
+      }
+    }
+
+    function restartBannerLoop() {
+      if (bannerTimer) clearInterval(bannerTimer);
+      if (bannerSlides.length > 1) {
+        bannerTimer = setInterval(() => {
+          if (!bannerPaused) {
+            bannerIndex = (bannerIndex + 1) % bannerSlides.length;
+            renderBannerSlide();
+          }
+        }, bannerIntervalMs);
+      }
+    }
+
+    const adCardEl = document.getElementById("adCard");
+    if (adCardEl) {
+      adCardEl.addEventListener("touchstart", () => { bannerPaused = true; }, { passive: true });
+      adCardEl.addEventListener("touchend", () => { setTimeout(() => { bannerPaused = false; }, 2500); }, { passive: true });
+      adCardEl.addEventListener("mouseenter", () => { bannerPaused = true; });
+      adCardEl.addEventListener("mouseleave", () => { bannerPaused = false; });
+    }
+
+    async function loadBanners(forceFetch = false) {
+      const cached = loadJsonStorage(STORAGE_KEYS.bannersCache, null);
+      const now = Date.now();
+
+      if (cached && Array.isArray(cached.slides) && cached.slides.length > 0) {
+        bannerIntervalMs = Number(cached.intervalMs) || 3000;
+        bannerSlides = cached.slides;
+        renderBannerSlide();
+        restartBannerLoop();
+
+        if (!forceFetch && cached.fetchedAt && (now - Number(cached.fetchedAt)) < ADS_REFRESH_TTL_MS) {
+          return;
+        }
+      } else {
+        bannerIntervalMs = 3000;
+        bannerSlides = DEFAULT_BANNERS.slice();
+        renderBannerSlide();
+        restartBannerLoop();
+      }
+
+      try {
+        const resp = await fetch(`${ADS_JSON_URL}?v=${Math.floor(now / ADS_REFRESH_TTL_MS)}`, { cache: "no-store" });
+        if (!resp.ok) return;
+        const remote = await resp.json();
+        const list = Array.isArray(remote?.slides) ? remote.slides : (Array.isArray(remote) ? remote : []);
+        const activeSlides = list.filter((s) => s && s.enabled !== false);
+        if (!activeSlides.length) return;
+
+        const ms = Math.max(1500, Number(remote?.intervalMs) || ((Number(remote?.intervalSeconds) || 3) * 1000));
+        const newHash = JSON.stringify({ ms, slides: activeSlides });
+        const oldHash = cached ? JSON.stringify({ ms: cached.intervalMs, slides: cached.slides }) : "";
+
+        saveJsonStorage(STORAGE_KEYS.bannersCache, {
+          intervalMs: ms,
+          slides: activeSlides,
+          fetchedAt: now
+        });
+
+        if (newHash !== oldHash) {
+          bannerIntervalMs = ms;
+          bannerSlides = activeSlides;
+          bannerIndex = 0;
+        }
+        renderBannerSlide();
+        restartBannerLoop();
+      } catch (_) {}
+    }
+
+    function updateClockAndCountdown() {
+      const now = new Date();
+      document.getElementById("clockNow").textContent = now.toLocaleTimeString("uk-UA", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+      updateStatusBannerOnly();
+    }
+
+    const hasNativeConfig =
+      window.AndroidBridge && typeof window.AndroidBridge.hasSavedConfig === "function"
+        ? Boolean(window.AndroidBridge.hasSavedConfig())
+        : false;
+
+    if (!hasUserConfirmedChoice && !hasNativeConfig && savedAddresses.length === 0) {
+      document.getElementById("settingsPanel").classList.add("open");
+    } else {
+      hasUserConfirmedChoice = true;
+      localStorage.setItem(STORAGE_KEYS.userConfirmedChoice, "1");
+    }
+
+    if (savedAddresses.length > 0) {
+      const first = savedAddresses[0];
+      if (!localStorage.getItem(STORAGE_KEYS.queue) && first.gpv) {
+        selectedQueue = first.gpv;
+      }
+      const activeAddr = savedAddresses.find((a) => a.gpv === selectedQueue) || first;
+      showActiveAddressBanner(activeAddr);
+    }
+
+    applyCachedScheduleFallback();
+    syncConfigToAndroid();
+    renderSavedAddresses();
+    renderQueueButtons();
+    renderSchedule();
+    updateClockAndCountdown();
+    setInterval(updateClockAndCountdown, 1000);
+
+    setInterval(() => {
+      renderSchedule();
+      if (settings.autoRefresh) {
+        loadSchedule();
+        loadWorks();
+      }
+    }, 60000);
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        loadSchedule();
+        loadWorks();
+      } else {
+        syncConfigToAndroid();
+      }
+    });
+
+    loadSchedule();
+    loadWorks();
+    loadFilii();
+    loadBanners(false);
+    setInterval(() => loadBanners(false), ADS_REFRESH_TTL_MS);
+  </script>
+</body>
+</html>
