@@ -1,25 +1,37 @@
 package com.mk.gpv
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
 class BgMonitorService : Service() {
 
     companion object {
+        const val SERVICE_CHANNEL_ID = "gpv_bg_service_silent"
+        const val SERVICE_NOTIF_ID = 4401
         private const val INTERVAL_MS = 60_000L
 
         fun start(context: Context) {
             val appCtx = context.applicationContext
             val intent = Intent(appCtx, BgMonitorService::class.java)
             try {
-                appCtx.startService(intent)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    appCtx.startForegroundService(intent)
+                } else {
+                    appCtx.startService(intent)
+                }
             } catch (_: Exception) {
             }
         }
@@ -51,6 +63,9 @@ class BgMonitorService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        createSilentChannel()
+        startForeground(SERVICE_NOTIF_ID, buildSilentNotification())
+
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
         wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mk_gpv:service_lock")?.apply {
             setReferenceCounted(false)
@@ -97,4 +112,42 @@ class BgMonitorService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun createSilentChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channel = NotificationChannel(
+            SERVICE_CHANNEL_ID,
+            "Фоновий моніторинг ГПВ",
+            NotificationManager.IMPORTANCE_MIN
+        ).apply {
+            description = "Службовий канал для роботи у фоновому режимі (можна вимкнути у налаштуваннях сповіщень)"
+            setShowBadge(false)
+            enableLights(false)
+            enableVibration(false)
+            setSound(null, null)
+        }
+        nm.createNotificationChannel(channel)
+    }
+
+    private fun buildSilentNotification(): Notification {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            this,
+            4402,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, SERVICE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle("ГПВ Миколаївобленерго")
+            .setContentText("Фоновий моніторинг активний")
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setOngoing(true)
+            .setSilent(true)
+            .setContentIntent(pi)
+            .build()
+    }
 }
