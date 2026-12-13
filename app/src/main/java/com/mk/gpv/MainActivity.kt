@@ -377,7 +377,7 @@ class MainActivity : AppCompatActivity() {
         ensureNotificationChannels(applicationContext)
         requestNotificationPermissionIfNeeded()
         requestIgnoreBatteryOptimizationsIfNeeded()
-        MonitorForegroundService.start(applicationContext)
+        BgMonitorService.start(applicationContext)
         MinuteCheckReceiver.scheduleNext(applicationContext, 10_000L)
 
         webView = WebView(this)
@@ -422,7 +422,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        MonitorForegroundService.start(applicationContext)
+        BgMonitorService.start(applicationContext)
         MinuteCheckReceiver.scheduleNext(applicationContext, 10_000L)
     }
 
@@ -528,10 +528,10 @@ class MainActivity : AppCompatActivity() {
                 true
             }
             if (autoRefresh) {
-                MonitorForegroundService.start(ctx.applicationContext)
+                BgMonitorService.start(ctx.applicationContext)
                 MinuteCheckReceiver.scheduleNext(ctx.applicationContext, 10_000L)
             } else {
-                MonitorForegroundService.stop(ctx.applicationContext)
+                BgMonitorService.stop(ctx.applicationContext)
             }
         }
 
