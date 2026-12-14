@@ -2,7 +2,6 @@ package com.mk.gpv
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -45,12 +44,6 @@ class MainActivity : AppCompatActivity() {
         const val CHANNEL_OFF = "gpv_off_v7"
         const val CHANNEL_ON = "gpv_on_v7"
         const val CHANNEL_INFO = "gpv_info_v7"
-
-        const val ACTION_DELAYED_TEST = "com.mk.gpv.ACTION_DELAYED_TEST"
-        const val EXTRA_TEST_TITLE = "extra_test_title"
-        const val EXTRA_TEST_BODY = "extra_test_body"
-        const val EXTRA_TEST_KIND = "extra_test_kind"
-        const val EXTRA_TEST_VOICE = "extra_test_voice"
 
         private var fgMediaPlayer: MediaPlayer? = null
         private var bgMediaPlayer: MediaPlayer? = null
@@ -208,45 +201,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        fun scheduleDelayedTest(
-            context: Context,
-            delayMs: Long,
-            title: String,
-            body: String,
-            kind: String,
-            speechText: String
-        ) {
-            val appCtx = context.applicationContext
-            val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-
-            val intent = Intent(appCtx, MinuteCheckReceiver::class.java).apply {
-                action = ACTION_DELAYED_TEST
-                putExtra(EXTRA_TEST_TITLE, title)
-                putExtra(EXTRA_TEST_BODY, body)
-                putExtra(EXTRA_TEST_KIND, kind)
-                putExtra(EXTRA_TEST_VOICE, speechText)
-            }
-            val pending = PendingIntent.getBroadcast(
-                appCtx,
-                9099,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            am.cancel(pending)
-            val triggerAt = System.currentTimeMillis() + delayMs
-
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-                } else {
-                    am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-                }
-            } catch (_: Exception) {
-                am.set(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-            }
-        }
-
         private fun generateToneWavBytes(freqs: DoubleArray, noteMs: Int): ByteArray {
             val sampleRate = 22050
             val samplesPerNote = (sampleRate * noteMs) / 1000
@@ -377,7 +331,6 @@ class MainActivity : AppCompatActivity() {
         ensureNotificationChannels(applicationContext)
         requestNotificationPermissionIfNeeded()
         requestIgnoreBatteryOptimizationsIfNeeded()
-        BgMonitorService.start(applicationContext)
         MinuteCheckReceiver.scheduleNext(applicationContext, 10_000L)
 
         webView = WebView(this)
@@ -422,7 +375,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        BgMonitorService.start(applicationContext)
         MinuteCheckReceiver.scheduleNext(applicationContext, 10_000L)
     }
 
@@ -528,10 +480,9 @@ class MainActivity : AppCompatActivity() {
                 true
             }
             if (autoRefresh) {
-                BgMonitorService.start(ctx.applicationContext)
                 MinuteCheckReceiver.scheduleNext(ctx.applicationContext, 10_000L)
             } else {
-                BgMonitorService.stop(ctx.applicationContext)
+                MinuteCheckReceiver.cancelScheduled(ctx.applicationContext)
             }
         }
 
@@ -565,18 +516,6 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun showNotificationWithVoice(title: String, body: String, kind: String, speechText: String) {
             emitNotificationNow(ctx.applicationContext, title, body, kind, speechText, isForegroundVoice = true)
-        }
-
-        @JavascriptInterface
-        fun scheduleTestNotification(
-            title: String,
-            body: String,
-            kind: String,
-            speechText: String,
-            delaySeconds: Int
-        ) {
-            val safeDelayMs = (delaySeconds.coerceIn(1, 300)) * 1000L
-            scheduleDelayedTest(ctx.applicationContext, safeDelayMs, title, body, kind, speechText)
         }
 
         @JavascriptInterface
