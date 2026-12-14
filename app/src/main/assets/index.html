@@ -1165,7 +1165,7 @@
 
       const topic = (window.AndroidBridge && typeof window.AndroidBridge.getSubscribedTopic === "function")
         ? window.AndroidBridge.getSubscribedTopic()
-        : `gpv_subqueue_${String(selectedQueue).replace(".", "_")}`;
+        : `subqueue_${String(selectedQueue).replace(".", "_")}`;
 
       bannerEl.className = "test-countdown-banner show";
       bannerEl.textContent = `📡 Надсилаємо запит на сервер Cloudflare (топік ${topic})...`;
