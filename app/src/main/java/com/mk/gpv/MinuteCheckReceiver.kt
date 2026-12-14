@@ -18,6 +18,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.Executors
 import kotlin.math.ceil
 
@@ -162,6 +163,11 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 }
 
                 val q = profile.queue
+                val hasOfficialTomorrowForQueue =
+                    scheduleSnapshot?.hasTomorrow == true &&
+                        q.isNotBlank() &&
+                        scheduleSnapshot.tomorrowByQueue.containsKey(q)
+
                 if (q.isNotBlank() && scheduleSnapshot != null) {
                     processQueueScheduleForProfile(
                         appCtx = appCtx,
@@ -174,7 +180,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     )
                 }
 
-                if (q.isNotBlank() && tgForecast != null) {
+                if (q.isNotBlank() && tgForecast != null && !hasOfficialTomorrowForQueue) {
                     processTelegramForecastForProfile(
                         appCtx = appCtx,
                         prefs = prefs,
@@ -580,6 +586,94 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             return slots
         }
 
+        private fun parseTimestampToMillis(raw: String): Long? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return null
+
+            trimmed.toLongOrNull()?.let { num ->
+                return if (num < 10_000_000_000L) num * 1000L else num
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                try {
+                    return java.time.Instant.parse(trimmed).toEpochMilli()
+                } catch (_: Exception) {
+                }
+                try {
+                    return java.time.OffsetDateTime.parse(trimmed).toInstant().toEpochMilli()
+                } catch (_: Exception) {
+                }
+                try {
+                    return java.time.LocalDateTime.parse(trimmed)
+                        .atZone(TimeZone.getTimeZone("Europe/Kyiv").toZoneId())
+                        .toInstant()
+                        .toEpochMilli()
+                } catch (_: Exception) {
+                }
+            }
+
+            val patterns = listOf(
+                "yyyy-MM-dd'T'HH:mm:ss.SSSSSSX",
+                "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+                "yyyy-MM-dd'T'HH:mm:ssX",
+                "yyyy-MM-dd'T'HH:mm:ss.SSSSSS'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                "yyyy-MM-dd HH:mm:ss",
+                "dd.MM.yyyy HH:mm"
+            )
+            for (pattern in patterns) {
+                try {
+                    val sdf = SimpleDateFormat(pattern, Locale.US)
+                    if (pattern.contains("'Z'") || pattern.endsWith("X")) {
+                        sdf.timeZone = TimeZone.getTimeZone("UTC")
+                    } else {
+                        sdf.timeZone = TimeZone.getTimeZone("Europe/Kyiv")
+                    }
+                    val parsed = sdf.parse(trimmed)
+                    if (parsed != null) return parsed.time
+                } catch (_: Exception) {
+                }
+            }
+            return null
+        }
+
+        private fun formatWorkWindow(startAt: String, finishAt: String): String {
+            val kyivZone = TimeZone.getTimeZone("Europe/Kyiv")
+            val dateFmt = SimpleDateFormat("dd-MM-yyyy", Locale.US).apply { timeZone = kyivZone }
+            val timeFmt = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = kyivZone }
+
+            val startMs = parseTimestampToMillis(startAt)
+            val finishMs = parseTimestampToMillis(finishAt)
+
+            if (startMs != null && finishMs != null) {
+                val startDateStr = dateFmt.format(Date(startMs))
+                val finishDateStr = dateFmt.format(Date(finishMs))
+                val startTimeStr = timeFmt.format(Date(startMs))
+                val finishTimeStr = timeFmt.format(Date(finishMs))
+
+                return if (startDateStr == finishDateStr) {
+                    "$startDateStr з $startTimeStr - $finishTimeStr"
+                } else {
+                    "$startDateStr $startTimeStr - $finishDateStr $finishTimeStr"
+                }
+            }
+
+            if (startMs != null) {
+                val dStr = dateFmt.format(Date(startMs))
+                val tStr = timeFmt.format(Date(startMs))
+                return "$dStr з $tStr"
+            }
+
+            val cleanStart = startAt.trim()
+            val cleanFinish = finishAt.trim()
+            return when {
+                cleanStart.isNotEmpty() && cleanFinish.isNotEmpty() -> "$cleanStart - $cleanFinish"
+                cleanStart.isNotEmpty() -> cleanStart
+                else -> cleanFinish
+            }
+        }
+
         private fun processWorksForProfile(
             appCtx: Context,
             prefs: SharedPreferences,
@@ -623,7 +717,13 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     } else {
                         "${profile.tabName}: Планові роботи"
                     }
-                    val body = "${reason.ifBlank { "Перерва в електропостачанні" }} ($startAt – $finishAt)"
+                    val reasonText = reason.ifBlank { "Перерва в електропостачанні" }
+                    val windowText = formatWorkWindow(startAt, finishAt)
+                    val body = if (windowText.isNotBlank()) {
+                        "$reasonText ($windowText)"
+                    } else {
+                        reasonText
+                    }
                     val voiceKey = if (voiceEnabled) {
                         if (isEmerg) "emergency_work" else "planned_work"
                     } else {
