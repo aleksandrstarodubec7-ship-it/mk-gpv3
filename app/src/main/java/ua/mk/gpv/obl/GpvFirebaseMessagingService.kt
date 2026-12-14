@@ -346,7 +346,7 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             title: String,
             body: String,
             kind: String = "info",
-            voiceKey: String = "",
+            voiceKey: String = "info",
             subqueue: String = ""
         ) {
             if (isDuplicateMessage(context, kind, subqueue, body)) {
