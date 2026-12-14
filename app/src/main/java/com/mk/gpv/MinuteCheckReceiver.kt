@@ -35,7 +35,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         private const val OFF_BASE = "https://off.energy.mk.ua"
         private const val OUTAGE_API = "https://www.energy.mk.ua/outage/api/v1/outage"
         private const val TG_CHANNEL_URL = "https://t.me/s/mykolaivoblenergo"
-        private const val INTERVAL_MS = 60_000L
+        private const val INTERVAL_MS = 30_000L
         private const val SENT_RETENTION_MS = 7L * 24L * 60L * 60L * 1000L
 
         private val executor = Executors.newSingleThreadExecutor()
@@ -128,6 +128,11 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             editor.apply()
         }
 
+        private fun normalizeQueueKey(raw: String): String {
+            val match = Regex("""([1-6])[._-]([1-2])""").find(raw.trim())
+            return if (match != null) "${match.groupValues[1]}.${match.groupValues[2]}" else raw.trim()
+        }
+
         fun performFullCheck(context: Context) {
             val appCtx = context.applicationContext
             val prefs = appCtx.getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
@@ -162,17 +167,21 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     continue
                 }
 
-                val q = profile.queue
-                val hasOfficialTomorrowForQueue =
-                    scheduleSnapshot?.hasTomorrow == true &&
-                        q.isNotBlank() &&
-                        scheduleSnapshot.tomorrowByQueue.containsKey(q)
+                val q = normalizeQueueKey(profile.queue)
+                val todaySlots = scheduleSnapshot?.todayByQueue?.get(q)
+                val tomorrowSlots = scheduleSnapshot?.tomorrowByQueue?.get(q)
+
+                val hasSiteTomorrowSchedule = scheduleSnapshot != null && (
+                    scheduleSnapshot.hasTomorrow ||
+                        tomorrowSlots != null ||
+                        (todaySlots != null && todaySlots.any { it != "green" })
+                    )
 
                 if (q.isNotBlank() && scheduleSnapshot != null) {
                     processQueueScheduleForProfile(
                         appCtx = appCtx,
                         prefs = prefs,
-                        profile = profile,
+                        profile = profile.copy(queue = q),
                         scheduleSnapshot = scheduleSnapshot,
                         now = now,
                         isQuietNow = isQuietNow,
@@ -180,11 +189,11 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     )
                 }
 
-                if (q.isNotBlank() && tgForecast != null && !hasOfficialTomorrowForQueue) {
+                if (q.isNotBlank() && tgForecast != null && !hasSiteTomorrowSchedule) {
                     processTelegramForecastForProfile(
                         appCtx = appCtx,
                         prefs = prefs,
-                        profile = profile,
+                        profile = profile.copy(queue = q),
                         tgForecast = tgForecast,
                         isQuietNow = isQuietNow,
                         voiceEnabled = voiceEnabled
@@ -195,7 +204,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     processWorksForProfile(
                         appCtx = appCtx,
                         prefs = prefs,
-                        profile = profile,
+                        profile = profile.copy(queue = q),
                         isQuietNow = isQuietNow,
                         voiceEnabled = voiceEnabled
                     )
@@ -226,7 +235,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             if (arr != null && arr.length() > 0) {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
-                    val q = obj.optString("gpv", "").trim()
+                    val q = normalizeQueueKey(obj.optString("gpv", ""))
                     val domId = obj.optString("domId", "").trim()
                     if (q.isEmpty() && domId.isEmpty()) continue
                     result.add(
@@ -241,9 +250,9 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                             intervalStart = obj.optString("intervalStart", "08:30"),
                             intervalEnd = obj.optString("intervalEnd", "17:30"),
                             warnOffEnabled = obj.optBoolean("warnOffEnabled", true),
-                            warnOffMins = obj.optInt("warnOffMins", 15).coerceAtLeast(5),
+                            warnOffMins = obj.optInt("warnOffMins", 15).coerceAtLeast(1),
                             warnOnEnabled = obj.optBoolean("warnOnEnabled", true),
-                            warnOnMins = obj.optInt("warnOnMins", 15).coerceAtLeast(5),
+                            warnOnMins = obj.optInt("warnOnMins", 15).coerceAtLeast(1),
                             notifyWorks = obj.optBoolean("notifyWorks", true)
                         )
                     )
@@ -251,7 +260,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             }
 
             if (result.isEmpty()) {
-                val fallbackQ = cfg.optString("queue", "").trim()
+                val fallbackQ = normalizeQueueKey(cfg.optString("queue", ""))
                 val fallbackDom = cfg.optString("domId", "").trim()
                 if (fallbackQ.isNotEmpty() || fallbackDom.isNotEmpty()) {
                     result.add(
@@ -266,9 +275,9 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                             intervalStart = "08:30",
                             intervalEnd = "17:30",
                             warnOffEnabled = cfg.optBoolean("warnOffEnabled", true),
-                            warnOffMins = cfg.optInt("warnOffMins", 15).coerceAtLeast(5),
+                            warnOffMins = cfg.optInt("warnOffMins", 15).coerceAtLeast(1),
                             warnOnEnabled = cfg.optBoolean("warnOnEnabled", true),
-                            warnOnMins = cfg.optInt("warnOnMins", 15).coerceAtLeast(5),
+                            warnOnMins = cfg.optInt("warnOnMins", 15).coerceAtLeast(1),
                             notifyWorks = true
                         )
                     )
@@ -297,7 +306,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 for (i in 0 until qArr.length()) {
                     val item = qArr.optJSONObject(i) ?: continue
                     val id = item.optInt("id", -1)
-                    val name = item.optString("name", "").trim()
+                    val name = normalizeQueueKey(item.optString("name", ""))
                     if (id >= 0 && name.isNotEmpty()) idToName[id] = name
                 }
 
@@ -377,6 +386,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         ) {
             val q = profile.queue
             val todaySlots = scheduleSnapshot.todayByQueue[q] ?: Array(48) { "green" }
+            val tomorrowSlots = scheduleSnapshot.tomorrowByQueue[q]
             val stateKey = "bg_slots_${profile.id}_${scheduleSnapshot.todayKey}_$q"
             val prevJoined = prefs.getString(stateKey, null)
             val nextJoined = todaySlots.joinToString(",")
@@ -409,9 +419,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             }
             prefs.edit().putString(stateKey, nextJoined).apply()
 
-            if (scheduleSnapshot.hasTomorrow && scheduleSnapshot.tomorrowByQueue.containsKey(q)) {
-                val tmSlots = scheduleSnapshot.tomorrowByQueue[q] ?: Array(48) { "green" }
-                val tmSig = "bg_tomorrow_${profile.id}_${scheduleSnapshot.tomorrowKey}_${q}_${tmSlots.joinToString("")}"
+            if (scheduleSnapshot.hasTomorrow && tomorrowSlots != null) {
+                val tmSig = "bg_tomorrow_${profile.id}_${scheduleSnapshot.tomorrowKey}_${q}_${tomorrowSlots.joinToString("")}"
                 deliverOnce(
                     appCtx = appCtx,
                     prefs = prefs,
@@ -425,24 +434,33 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 )
             }
 
-            val curState = todaySlots[nowIdx]
+            // Формуємо єдину лінію слотів на 96 півгодинних вікон (48 сьогодні + 48 завтра або зелений заповнювач),
+            // щоб коректно бачити переходи через 00:00 (слот 48)
+            val combinedSlots = Array(96) { idx ->
+                if (idx < 48) todaySlots[idx] else (tomorrowSlots?.get(idx - 48) ?: "green")
+            }
+
+            val curState = combinedSlots[nowIdx]
             val curIsOff = curState == "red" || curState == "planned"
             var nextIdx = -1
-            for (i in (nowIdx + 1) until 48) {
-                if (todaySlots[i] != curState) {
+            for (i in (nowIdx + 1) until 96) {
+                if (combinedSlots[i] != curState) {
                     nextIdx = i
                     break
                 }
             }
             if (nextIdx == -1) return
 
-            val nextState = todaySlots[nextIdx]
+            val nextState = combinedSlots[nextIdx]
             val nextIsOff = nextState == "red" || nextState == "planned"
             val nextIsOn = !nextIsOff && curIsOff
 
-            val nextHour = ((nextIdx * 30) / 60) % 24
-            val nextMin = (nextIdx * 30) % 60
+            val dayOffset = nextIdx / 48
+            val slotInDay = nextIdx % 48
+            val nextHour = ((slotInDay * 30) / 60) % 24
+            val nextMin = (slotInDay * 30) % 60
             val targetCal = (now.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, dayOffset)
                 set(Calendar.HOUR_OF_DAY, nextHour)
                 set(Calendar.MINUTE, nextMin)
                 set(Calendar.SECOND, 0)
@@ -452,9 +470,10 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             val diffMs = targetCal.timeInMillis - now.timeInMillis
             val minsLeft = ceil(diffMs / 60_000.0).toInt()
             val timeStr = String.format(Locale.US, "%02d:%02d", nextHour, nextMin)
+            val targetDayKey = formatDayKey(targetCal)
 
             if (nextIsOff && profile.warnOffEnabled && minsLeft in 1..profile.warnOffMins) {
-                val warnKey = "bg_warn_off_${profile.id}_${scheduleSnapshot.todayKey}_${q}_$nextIdx"
+                val warnKey = "bg_warn_off_${profile.id}_${targetDayKey}_${q}_$nextIdx"
                 deliverOnce(
                     appCtx = appCtx,
                     prefs = prefs,
@@ -469,7 +488,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             }
 
             if (nextIsOn && profile.warnOnEnabled && minsLeft in 1..profile.warnOnMins) {
-                val warnKey = "bg_warn_on_${profile.id}_${scheduleSnapshot.todayKey}_${q}_$nextIdx"
+                val warnKey = "bg_warn_on_${profile.id}_${targetDayKey}_${q}_$nextIdx"
                 deliverOnce(
                     appCtx = appCtx,
                     prefs = prefs,
