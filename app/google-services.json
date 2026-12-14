@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "935153322440",
+    "project_id": "mk-gpv-push",
+    "storage_bucket": "mk-gpv-push.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:935153322440:android:af78c73374e8660aa598fd",
+        "android_client_info": {
+          "package_name": "com.mk.gpv"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyColvjuaMH9PeDuljI4BxMdDSHwhM-KOq8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
