@@ -42,7 +42,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        GpvFirebaseMessagingService.ensureChannel(this)
+        GpvFirebaseMessagingService.ensureChannels(this)
         GpvTopicManager.syncSubscriptions(this)
         MinuteCheckReceiver.scheduleNext(this, 60_000L)
 
@@ -100,6 +100,7 @@ class MainActivity : AppCompatActivity() {
         if (::webView.isInitialized) {
             webView.setNetworkAvailable(true)
         }
+        GpvFirebaseMessagingService.ensureChannels(this)
         GpvTopicManager.syncSubscriptions(this)
     }
 
@@ -127,8 +128,11 @@ class MainActivity : AppCompatActivity() {
                 val q = obj.optString("queue", "")
                 if (q.isNotEmpty()) {
                     GpvTopicManager.saveSubqueueAndSubscribe(applicationContext, q)
+                } else {
+                    GpvTopicManager.syncSubscriptions(applicationContext)
                 }
             } catch (_: Exception) {
+                GpvTopicManager.syncSubscriptions(applicationContext)
             }
 
             MinuteCheckReceiver.scheduleNext(applicationContext, 60_000L)
@@ -227,19 +231,26 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun showNotification(title: String, body: String) {
             runOnUiThread {
-                GpvFirebaseMessagingService.wakeDeviceScreen(applicationContext)
-                GpvFirebaseMessagingService.showHighAlertNotification(applicationContext, title, body)
+                GpvFirebaseMessagingService.handleIncomingAlert(
+                    applicationContext,
+                    title,
+                    body,
+                    kind = "info",
+                    voiceKey = ""
+                )
             }
         }
 
         @JavascriptInterface
         fun showNotificationWithVoice(title: String, body: String, kind: String, voiceKey: String) {
             runOnUiThread {
-                GpvFirebaseMessagingService.wakeDeviceScreen(applicationContext)
-                GpvFirebaseMessagingService.showHighAlertNotification(applicationContext, title, body)
-                if (voiceKey.isNotEmpty() && GpvFirebaseMessagingService.shouldSpeakVoice(applicationContext)) {
-                    GpvFirebaseMessagingService.speakUkrainian(applicationContext, "$title. $body")
-                }
+                GpvFirebaseMessagingService.handleIncomingAlert(
+                    applicationContext,
+                    title,
+                    body,
+                    kind = kind,
+                    voiceKey = voiceKey
+                )
             }
         }
 
