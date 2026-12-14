@@ -17,6 +17,7 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import org.json.JSONObject
 import java.util.Calendar
+import java.util.concurrent.atomic.AtomicInteger
 
 class GpvFirebaseMessagingService : FirebaseMessagingService() {
 
@@ -36,7 +37,7 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             ?: remoteMessage.notification?.body
             ?: "Оновлено інформацію щодо графіків відключень"
 
-        val kind = remoteMessage.data["kind"] ?: remoteMessage.data["type"] ?: "test"
+        val kind = remoteMessage.data["kind"] ?: remoteMessage.data["type"] ?: "info"
         val voiceKey = remoteMessage.data["voiceKey"] ?: remoteMessage.data["voice_key"] ?: kind
 
         handleIncomingAlert(applicationContext, title, body, kind, voiceKey)
@@ -51,9 +52,19 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
         private const val KEY_CONFIG_JSON = "monitor_config"
 
         private val mainHandler = Handler(Looper.getMainLooper())
+        private val notifIdCounter = AtomicInteger(1000)
 
         @Volatile
         private var activePlayer: MediaPlayer? = null
+
+        @Volatile
+        private var voiceWakeLock: PowerManager.WakeLock? = null
+
+        private fun nextNotifId(): Int {
+            val next = notifIdCounter.incrementAndGet()
+            if (next > 900_000) notifIdCounter.set(1000)
+            return next
+        }
 
         private fun readConfig(context: Context): JSONObject? {
             return try {
@@ -152,20 +163,6 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             }
         }
 
-        @Suppress("DEPRECATION")
-        fun wakeDeviceScreen(context: Context) {
-            try {
-                val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-                val wakeLock = pm.newWakeLock(
-                    PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
-                    "mk_gpv_obl:alert_wake_lock"
-                )
-                wakeLock.setReferenceCounted(false)
-                wakeLock.acquire(6_000L)
-            } catch (_: Exception) {
-            }
-        }
-
         private fun resolveVoiceResId(keyOrKind: String): Int {
             val raw = keyOrKind.lowercase().trim()
             return when {
@@ -190,6 +187,17 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             }
         }
 
+        private fun releaseVoiceWakeLock() {
+            try {
+                if (voiceWakeLock?.isHeld == true) {
+                    voiceWakeLock?.release()
+                }
+            } catch (_: Exception) {
+            } finally {
+                voiceWakeLock = null
+            }
+        }
+
         private fun stopActiveAudio() {
             try {
                 activePlayer?.let { mp ->
@@ -199,6 +207,7 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             } catch (_: Exception) {
             } finally {
                 activePlayer = null
+                releaseVoiceWakeLock()
             }
         }
 
@@ -207,7 +216,20 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             mainHandler.post {
                 stopActiveAudio()
                 try {
-                    val mp = MediaPlayer.create(context.applicationContext, resId) ?: return@post
+                    val pm = context.applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                    voiceWakeLock = pm?.newWakeLock(
+                        PowerManager.PARTIAL_WAKE_LOCK,
+                        "mk_gpv_obl:voice_playback_lock"
+                    )?.apply {
+                        setReferenceCounted(false)
+                        acquire(12_000L)
+                    }
+
+                    val mp = MediaPlayer.create(context.applicationContext, resId)
+                    if (mp == null) {
+                        releaseVoiceWakeLock()
+                        return@post
+                    }
                     val attrs = AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -222,6 +244,7 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                         if (activePlayer === player) {
                             activePlayer = null
                         }
+                        releaseVoiceWakeLock()
                     }
                     mp.setOnErrorListener { player, _, _ ->
                         try {
@@ -231,6 +254,7 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                         if (activePlayer === player) {
                             activePlayer = null
                         }
+                        releaseVoiceWakeLock()
                         true
                     }
                     activePlayer = mp
@@ -246,7 +270,7 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             context: Context,
             title: String,
             body: String,
-            kind: String = "test",
+            kind: String = "info",
             voiceKey: String = ""
         ) {
             ensureChannels(context)
@@ -257,9 +281,10 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             val launchIntent = Intent(context, com.mk.gpv.MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
+            val notifId = nextNotifId()
             val pendingIntent = PendingIntent.getActivity(
                 context,
-                (System.currentTimeMillis() % 100000).toInt(),
+                notifId,
                 launchIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
@@ -280,11 +305,9 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                     .build()
 
                 val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                manager.notify((System.currentTimeMillis() % 100000).toInt(), silentNotif)
+                manager.notify(notifId, silentNotif)
                 return
             }
-
-            wakeDeviceScreen(context)
 
             if (voiceOn) {
                 val voiceNotif = NotificationCompat.Builder(context, CHANNEL_VOICE_ID)
@@ -302,7 +325,7 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                     .build()
 
                 val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                manager.notify((System.currentTimeMillis() % 100000).toInt(), voiceNotif)
+                manager.notify(notifId, voiceNotif)
 
                 val keyToPlay = if (voiceKey.isNotBlank()) voiceKey else kind
                 playVoiceTrack(context, keyToPlay)
@@ -323,7 +346,7 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                     .build()
 
                 val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                manager.notify((System.currentTimeMillis() % 100000).toInt(), soundNotif)
+                manager.notify(notifId, soundNotif)
             }
         }
     }
