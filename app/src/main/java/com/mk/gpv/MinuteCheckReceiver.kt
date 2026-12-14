@@ -379,7 +379,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             if (prevJoined != null && prevJoined != nextJoined) {
                 val prevArr = prevJoined.split(",")
                 val changedIntervals = mutableListOf<String>()
-                for (i in nowIdx until 48) {
+                for (i in 0 until 48) {
                     val oldSt = prevArr.getOrNull(i) ?: "green"
                     val newSt = todaySlots[i]
                     if (oldSt != newSt) {
@@ -387,15 +387,16 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     }
                 }
                 if (changedIntervals.isNotEmpty()) {
-                    val sig = "bg_change_${profile.id}_${scheduleSnapshot.todayKey}_${q}_${todaySlots.slice(nowIdx..47).joinToString("")}"
+                    val sig = "bg_change_${profile.id}_${scheduleSnapshot.todayKey}_${q}_${todaySlots.joinToString("")}"
                     deliverOnce(
                         appCtx = appCtx,
                         prefs = prefs,
                         uniqueKey = sig,
                         title = "${profile.tabName}: Зміна по підгрупі $q",
                         body = "Оновлено інтервали: ${changedIntervals.take(5).joinToString(", ")}",
-                        kind = "info",
+                        kind = "changed",
                         voiceKey = if (voiceEnabled) "changed" else "",
+                        subqueue = q,
                         isQuietNow = isQuietNow
                     )
                 }
@@ -411,8 +412,9 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     uniqueKey = tmSig,
                     title = "${profile.tabName}: Графік на завтра ($q)",
                     body = "Оприлюднено офіційний графік відключень на завтра для підчерги $q",
-                    kind = "info",
+                    kind = "tomorrow",
                     voiceKey = if (voiceEnabled) "tomorrow" else "",
+                    subqueue = q,
                     isQuietNow = isQuietNow
                 )
             }
@@ -455,6 +457,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     body = "Підчерга $q: орієнтовне вимкнення о $timeStr (через ~$minsLeft хв)",
                     kind = "off",
                     voiceKey = if (voiceEnabled) "off_${profile.warnOffMins}" else "",
+                    subqueue = q,
                     isQuietNow = isQuietNow
                 )
             }
@@ -469,6 +472,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     body = "Підчерга $q: орієнтовне увімкнення о $timeStr (через ~$minsLeft хв)",
                     kind = "on",
                     voiceKey = if (voiceEnabled) "on_${profile.warnOnMins}" else "",
+                    subqueue = q,
                     isQuietNow = isQuietNow
                 )
             }
@@ -545,8 +549,9 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 uniqueKey = sig,
                 title = "${profile.tabName}: Прогноз ГПВ з Telegram ($q)",
                 body = "Підчерга $q: $intervalsText",
-                kind = "info",
+                kind = "tomorrow",
                 voiceKey = if (voiceEnabled) "tomorrow" else "",
+                subqueue = q,
                 isQuietNow = isQuietNow
             )
         }
@@ -631,8 +636,9 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                         uniqueKey = workSig,
                         title = title,
                         body = body,
-                        kind = "off",
+                        kind = if (isEmerg) "emergency_work" else "planned_work",
                         voiceKey = voiceKey,
+                        subqueue = profile.queue,
                         isQuietNow = isQuietNow
                     )
                 }
@@ -648,6 +654,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             body: String,
             kind: String,
             voiceKey: String,
+            subqueue: String,
             isQuietNow: Boolean
         ) {
             if (isQuietNow) return
@@ -660,7 +667,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 title = title,
                 body = body,
                 kind = kind,
-                voiceKey = voiceKey
+                voiceKey = voiceKey,
+                subqueue = subqueue
             )
         }
 
