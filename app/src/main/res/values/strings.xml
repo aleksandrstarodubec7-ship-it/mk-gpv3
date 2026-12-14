@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">ГПВ Мик Обл</string>
+    <string name="channel_alerts_name">Сповіщення ГПВ (Тривога)</string>
+    <string name="channel_alerts_desc">Важливі сповіщення про зміну графіків та прогнозів ГПВ</string>
+</resources>
