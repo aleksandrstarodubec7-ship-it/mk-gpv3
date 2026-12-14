@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.PowerManager
 import org.json.JSONArray
 import org.json.JSONObject
+import ua.mk.gpv.obl.GpvFirebaseMessagingService
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
@@ -87,6 +88,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         fun cancelScheduled(context: Context) {
             val appCtx = context.applicationContext
             val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+
             val checkIntent = Intent(appCtx, MinuteCheckReceiver::class.java).apply {
                 action = ACTION_MINUTE_CHECK
             }
@@ -284,16 +286,17 @@ class MinuteCheckReceiver : BroadcastReceiver() {
 
                 val calToday = Calendar.getInstance()
                 val todayKey = formatDayKey(calToday)
-                val calTomorrow = (calToday.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
+                val calTomorrow = (calToday.clone() as Calendar).apply {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
                 val tomorrowKey = formatDayKey(calTomorrow)
 
                 val todayMap = mutableMapOf<String, Array<String>>()
                 val tomorrowMap = mutableMapOf<String, Array<String>>()
                 var hasTomorrow = false
-
                 val rank = mapOf("green" to 0, "yellow" to 1, "planned" to 2, "red" to 3)
-                val aArr = JSONArray(aRaw)
 
+                val aArr = JSONArray(aRaw)
                 for (i in 0 until aArr.length()) {
                     val block = aArr.optJSONObject(i) ?: continue
                     val series = block.optJSONArray("series") ?: continue
@@ -411,6 +414,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
             }
+
             val diffMs = targetCal.timeInMillis - now.timeInMillis
             val minsLeft = ceil(diffMs / 60_000.0).toInt()
             val timeStr = String.format(Locale.US, "%02d:%02d", nextHour, nextMin)
@@ -565,7 +569,6 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     put("branch", profile.branchId.toIntOrNull() ?: 0)
                     put("house_id", profile.domId.toIntOrNull() ?: 0)
                 }
-
                 val rawResp = httpPostJson(OUTAGE_API, payload.toString()) ?: return
                 val root = JSONObject(rawResp)
                 val dataArr = root.optJSONArray("data") ?: return
@@ -575,8 +578,9 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     val rawType = row.optString("type", "").uppercase(Locale.US).trim()
                     val reason = row.optString("reason", "").trim()
                     val lower = "$rawType $reason".lowercase(Locale.getDefault())
-
-                    if (rawType == "GAO" || rawType == "GPV" || rawType == "SGAO" || lower.contains("графік погодинних") || lower.contains("гпв")) {
+                    if (rawType == "GAO" || rawType == "GPV" || rawType == "SGAO" ||
+                        lower.contains("графік погодинних") || lower.contains("гпв")
+                    ) {
                         continue
                     }
 
@@ -584,8 +588,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     val startAt = row.optString("start_at", "")
                     val finishAt = row.optString("finish_at", "")
                     val isEmerg = lower.contains("emerg") || lower.contains("авар") || lower.contains("пошкодж")
-
                     val workSig = "bg_work_${profile.id}_${profile.domId}_${workId}_${startAt}_${finishAt}_$reason"
+
                     val title = if (isEmerg) {
                         "${profile.tabName}: Аварійні роботи"
                     } else {
@@ -626,15 +630,12 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             prefs.edit().putLong(sentPrefKey, System.currentTimeMillis()).apply()
 
             if (isQuiet) return
-            val finalVoice = if (voiceEnabled) voiceKey else ""
-            MainActivity.emitNotificationNow(
-                context = appCtx,
-                title = title,
-                body = body,
-                kind = kind,
-                speechText = finalVoice,
-                isForegroundVoice = false
-            )
+
+            GpvFirebaseMessagingService.wakeDeviceScreen(appCtx)
+            GpvFirebaseMessagingService.showHighAlertNotification(appCtx, title, body)
+            if (voiceEnabled && voiceKey.isNotEmpty()) {
+                GpvFirebaseMessagingService.speakUkrainian(appCtx, "$title. $body")
+            }
         }
 
         private fun normalizeSlotState(raw: String): String {
