@@ -3,6 +3,7 @@ package com.mk.gpv
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import ua.mk.gpv.obl.GpvFirebaseMessagingService
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -12,7 +13,10 @@ class BootReceiver : BroadcastReceiver() {
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
             action == "android.intent.action.QUICKBOOT_POWERON"
         ) {
-            MinuteCheckReceiver.scheduleNext(context.applicationContext, 5_000L)
+            val appCtx = context.applicationContext
+            GpvFirebaseMessagingService.ensureChannels(appCtx)
+            BgMonitorService.start(appCtx)
+            MinuteCheckReceiver.scheduleNext(appCtx, 5_000L)
         }
     }
 }
