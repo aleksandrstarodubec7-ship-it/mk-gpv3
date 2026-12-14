@@ -6,8 +6,13 @@ import android.content.Intent
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        val appCtx = context.applicationContext
-        BgMonitorService.start(appCtx)
-        MinuteCheckReceiver.scheduleNext(appCtx, 10_000L)
+        val action = intent?.action ?: return
+        if (
+            action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            action == "android.intent.action.QUICKBOOT_POWERON"
+        ) {
+            MinuteCheckReceiver.scheduleNext(context.applicationContext, 5_000L)
+        }
     }
 }
