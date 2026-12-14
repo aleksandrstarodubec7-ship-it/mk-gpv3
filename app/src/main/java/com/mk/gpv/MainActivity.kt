@@ -237,7 +237,7 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 GpvFirebaseMessagingService.wakeDeviceScreen(applicationContext)
                 GpvFirebaseMessagingService.showHighAlertNotification(applicationContext, title, body)
-                if (voiceKey.isNotEmpty()) {
+                if (voiceKey.isNotEmpty() && GpvFirebaseMessagingService.shouldSpeakVoice(applicationContext)) {
                     GpvFirebaseMessagingService.speakUkrainian(applicationContext, "$title. $body")
                 }
             }
