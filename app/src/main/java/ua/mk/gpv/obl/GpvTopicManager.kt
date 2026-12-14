@@ -23,7 +23,7 @@ object GpvTopicManager {
 
     private fun normalizeSubqueue(raw: String): String {
         val cleaned = raw.trim()
-        if (cleaned.isEmpty()) return "1.1"
+        if (cleaned.isEmpty()) return ""
         val match = Regex("""([1-6])[\._-]([1-2])""").find(cleaned)
         return if (match != null) {
             "${match.groupValues[1]}.${match.groupValues[2]}"
@@ -49,34 +49,39 @@ object GpvTopicManager {
 
     fun getSavedSubqueue(context: Context): String {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return normalizeSubqueue(prefs.getString(KEY_SUBQUEUE, "1.1") ?: "1.1").ifEmpty { "1.1" }
+        return normalizeSubqueue(prefs.getString(KEY_SUBQUEUE, "") ?: "")
     }
 
     fun collectTargetTopics(context: Context): Set<String> {
         val topics = mutableSetOf<String>()
-
-        toTopicName(getSavedSubqueue(context))?.let { topics.add(it) }
+        var hasMonitorConfig = false
 
         try {
-            val monitorPrefs = context.getSharedPreferences(MONITOR_PREFS_NAME, Context.MODE_PRIVATE)
+            val monitorPrefs = context.applicationContext.getSharedPreferences(MONITOR_PREFS_NAME, Context.MODE_PRIVATE)
             val rawCfg = monitorPrefs.getString(KEY_MONITOR_CONFIG, null)
             if (!rawCfg.isNullOrBlank()) {
+                hasMonitorConfig = true
                 val cfg = JSONObject(rawCfg)
-                toTopicName(cfg.optString("queue", ""))?.let { topics.add(it) }
-
                 val arr = cfg.optJSONArray("addresses")
-                if (arr != null) {
+                if (arr != null && arr.length() > 0) {
                     for (i in 0 until arr.length()) {
                         val item = arr.optJSONObject(i) ?: continue
                         if (!item.optBoolean("tabEnabled", true)) continue
                         toTopicName(item.optString("gpv", ""))?.let { topics.add(it) }
                     }
                 }
+                if (topics.isEmpty()) {
+                    toTopicName(cfg.optString("queue", ""))?.let { topics.add(it) }
+                }
             }
         } catch (_: Exception) {
         }
 
-        if (topics.isEmpty()) {
+        if (topics.isEmpty() && !hasMonitorConfig) {
+            toTopicName(getSavedSubqueue(context))?.let { topics.add(it) }
+        }
+
+        if (topics.isEmpty() && !hasMonitorConfig) {
             topics.add("subqueue_1_1")
         }
         return topics
@@ -96,16 +101,9 @@ object GpvTopicManager {
                 fcm.subscribeToTopic(topic)
             }
 
-            for (oldTopic in prevTopics) {
-                if (oldTopic !in targetTopics && oldTopic != TOPIC_ALL) {
-                    fcm.unsubscribeFromTopic(oldTopic)
-                }
-            }
-
-            for (topic in ALL_TOPICS) {
-                if (topic !in targetTopics) {
-                    fcm.unsubscribeFromTopic(topic)
-                }
+            val toUnsubscribe = (prevTopics + ALL_TOPICS).filter { it !in targetTopics && it != TOPIC_ALL }
+            for (oldTopic in toUnsubscribe) {
+                fcm.unsubscribeFromTopic(oldTopic)
             }
         } catch (_: Exception) {
         }
