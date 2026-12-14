@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="tones_cache" path="tones/" />
+    <cache-path name="shared_images" path="images/" />
     <cache-path name="all_cache" path="." />
     <external-files-path name="external_files" path="." />
     <external-path name="external_storage" path="." />
