@@ -6,6 +6,8 @@
       "badge": "Реклама",
       "imageUrl": "https://raw.githubusercontent.com/aleksandrstarodubec7-ship-it/mk-gpv-apk/main/lux.webp",
       "title": "Будівельний магазин «Люкс»",
+      "text": "Зателефонувати до магазину",
+      "cta": "Подзвонити",
       "action": "link",
       "url": "tel:+380983009765"
     },
