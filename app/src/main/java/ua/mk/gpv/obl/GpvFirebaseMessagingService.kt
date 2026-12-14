@@ -6,12 +6,16 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -39,17 +43,20 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
 
         val kind = remoteMessage.data["kind"] ?: remoteMessage.data["type"] ?: "info"
         val voiceKey = remoteMessage.data["voiceKey"] ?: remoteMessage.data["voice_key"] ?: kind
+        val subqueue = remoteMessage.data["subqueue"] ?: ""
 
-        handleIncomingAlert(applicationContext, title, body, kind, voiceKey)
+        handleIncomingAlert(applicationContext, title, body, kind, voiceKey, subqueue)
     }
 
     companion object {
-        const val CHANNEL_VOICE_ID = "gpv_voice_alerts_v3"
-        const val CHANNEL_SOUND_ID = "gpv_sound_alerts_v3"
-        const val CHANNEL_SILENT_ID = "gpv_silent_alerts_v3"
+        const val CHANNEL_VOICE_ID = "gpv_voice_alerts_v4"
+        const val CHANNEL_SOUND_ID = "gpv_sound_alerts_v4"
+        const val CHANNEL_SILENT_ID = "gpv_silent_alerts_v4"
 
         private const val PREFS_NAME = "gpv_prefs"
         private const val KEY_CONFIG_JSON = "monitor_config"
+        private const val DEDUP_PREFS_NAME = "gpv_push_dedup"
+        private const val DEDUP_WINDOW_MS = 12 * 60 * 1000L
 
         private val mainHandler = Handler(Looper.getMainLooper())
         private val notifIdCounter = AtomicInteger(1000)
@@ -106,6 +113,62 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
         fun isVoiceEnabled(context: Context): Boolean {
             val cfg = readConfig(context)
             return cfg?.optBoolean("voiceEnabled", true) ?: true
+        }
+
+        private fun isDuplicateMessage(context: Context, kind: String, subqueue: String, body: String): Boolean {
+            return try {
+                val prefs = context.applicationContext.getSharedPreferences(DEDUP_PREFS_NAME, Context.MODE_PRIVATE)
+                val now = System.currentTimeMillis()
+                val sig = "${kind.trim().lowercase()}|${subqueue.trim().lowercase()}|${body.trim().hashCode()}"
+                val prevSig = prefs.getString("last_sig", null)
+                val prevAt = prefs.getLong("last_at", 0L)
+                if (sig == prevSig && (now - prevAt) < DEDUP_WINDOW_MS) {
+                    return true
+                }
+                prefs.edit()
+                    .putString("last_sig", sig)
+                    .putLong("last_at", now)
+                    .apply()
+                false
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        private fun wakeScreenBriefly(context: Context) {
+            try {
+                val pm = context.applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+                @Suppress("DEPRECATION")
+                val wl = pm.newWakeLock(
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
+                        PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                        PowerManager.ON_AFTER_RELEASE,
+                    "mk_gpv_obl:screen_wake_lock"
+                )
+                wl.setReferenceCounted(false)
+                wl.acquire(5_000L)
+            } catch (_: Exception) {
+            }
+        }
+
+        private fun vibrateAlert(context: Context) {
+            try {
+                val pattern = longArrayOf(0, 400, 200, 400)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val vm = context.applicationContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                    vm?.defaultVibrator?.vibrate(VibrationEffect.createWaveform(pattern, -1))
+                } else {
+                    @Suppress("DEPRECATION")
+                    val vib = context.applicationContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        vib?.vibrate(VibrationEffect.createWaveform(pattern, -1))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        vib?.vibrate(pattern, -1)
+                    }
+                }
+            } catch (_: Exception) {
+            }
         }
 
         fun ensureChannels(context: Context) {
@@ -216,26 +279,38 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             mainHandler.post {
                 stopActiveAudio()
                 try {
-                    val pm = context.applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                    val appCtx = context.applicationContext
+                    val audioManager = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    val notifVol = audioManager?.getStreamVolume(AudioManager.STREAM_NOTIFICATION) ?: 0
+                    val notifMax = audioManager?.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION)?.coerceAtLeast(1) ?: 1
+                    val ratio = (notifVol.toFloat() / notifMax.toFloat()).coerceIn(0f, 1f)
+
+                    if (ratio <= 0f) {
+                        releaseVoiceWakeLock()
+                        return@post
+                    }
+
+                    val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
                     voiceWakeLock = pm?.newWakeLock(
                         PowerManager.PARTIAL_WAKE_LOCK,
                         "mk_gpv_obl:voice_playback_lock"
                     )?.apply {
                         setReferenceCounted(false)
-                        acquire(12_000L)
+                        acquire(15_000L)
                     }
 
-                    val mp = MediaPlayer.create(context.applicationContext, resId)
+                    val mp = MediaPlayer.create(appCtx, resId)
                     if (mp == null) {
                         releaseVoiceWakeLock()
                         return@post
                     }
+
                     val attrs = AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .build()
                     mp.setAudioAttributes(attrs)
-                    mp.setVolume(1.0f, 1.0f)
+                    mp.setVolume(ratio, ratio)
                     mp.setOnCompletionListener { player ->
                         try {
                             player.release()
@@ -271,8 +346,13 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             title: String,
             body: String,
             kind: String = "info",
-            voiceKey: String = ""
+            voiceKey: String = "",
+            subqueue: String = ""
         ) {
+            if (isDuplicateMessage(context, kind, subqueue, body)) {
+                return
+            }
+
             ensureChannels(context)
 
             val quiet = isQuietTimeNow(context)
@@ -308,6 +388,9 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                 manager.notify(notifId, silentNotif)
                 return
             }
+
+            wakeScreenBriefly(context)
+            vibrateAlert(context)
 
             if (voiceOn) {
                 val voiceNotif = NotificationCompat.Builder(context, CHANNEL_VOICE_ID)
