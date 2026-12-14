@@ -49,9 +49,9 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     companion object {
-        const val CHANNEL_VOICE_ID = "gpv_voice_alerts_v4"
-        const val CHANNEL_SOUND_ID = "gpv_sound_alerts_v4"
-        const val CHANNEL_SILENT_ID = "gpv_silent_alerts_v4"
+        const val CHANNEL_VOICE_ID = "gpv_voice_alerts_v5"
+        const val CHANNEL_SOUND_ID = "gpv_sound_alerts_v5"
+        const val CHANNEL_SILENT_ID = "gpv_silent_alerts_v5"
 
         private const val PREFS_NAME = "gpv_prefs"
         private const val KEY_CONFIG_JSON = "monitor_config"
@@ -283,12 +283,13 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                     val audioManager = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                     val notifVol = audioManager?.getStreamVolume(AudioManager.STREAM_NOTIFICATION) ?: 0
                     val notifMax = audioManager?.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION)?.coerceAtLeast(1) ?: 1
-                    val ratio = (notifVol.toFloat() / notifMax.toFloat()).coerceIn(0f, 1f)
 
-                    if (ratio <= 0f) {
+                    if (notifVol <= 0) {
                         releaseVoiceWakeLock()
                         return@post
                     }
+
+                    val ratio = (notifVol.toFloat() / notifMax.toFloat()).coerceIn(0.15f, 1f)
 
                     val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
                     voiceWakeLock = pm?.newWakeLock(
@@ -299,41 +300,51 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                         acquire(15_000L)
                     }
 
-                    val mp = MediaPlayer.create(appCtx, resId)
-                    if (mp == null) {
-                        releaseVoiceWakeLock()
-                        return@post
-                    }
-
                     val attrs = AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build()
-                    mp.setAudioAttributes(attrs)
-                    mp.setVolume(ratio, ratio)
-                    mp.setOnCompletionListener { player ->
-                        try {
-                            player.release()
-                        } catch (_: Exception) {
+
+                    val mp = MediaPlayer().apply {
+                        setAudioAttributes(attrs)
+                        @Suppress("DEPRECATION")
+                        setAudioStreamType(AudioManager.STREAM_NOTIFICATION)
+                        val afd = appCtx.resources.openRawResourceFd(resId) ?: run {
+                            releaseVoiceWakeLock()
+                            return@post
                         }
-                        if (activePlayer === player) {
-                            activePlayer = null
+                        afd.use { fd ->
+                            setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
                         }
-                        releaseVoiceWakeLock()
-                    }
-                    mp.setOnErrorListener { player, _, _ ->
-                        try {
-                            player.release()
-                        } catch (_: Exception) {
+                        setVolume(ratio, ratio)
+                        setOnPreparedListener { player ->
+                            activePlayer = player
+                            player.start()
                         }
-                        if (activePlayer === player) {
-                            activePlayer = null
+                        setOnCompletionListener { player ->
+                            try {
+                                player.release()
+                            } catch (_: Exception) {
+                            }
+                            if (activePlayer === player) {
+                                activePlayer = null
+                            }
+                            releaseVoiceWakeLock()
                         }
-                        releaseVoiceWakeLock()
-                        true
+                        setOnErrorListener { player, _, _ ->
+                            try {
+                                player.release()
+                            } catch (_: Exception) {
+                            }
+                            if (activePlayer === player) {
+                                activePlayer = null
+                            }
+                            releaseVoiceWakeLock()
+                            true
+                        }
+                        prepareAsync()
                     }
                     activePlayer = mp
-                    mp.start()
                 } catch (_: Exception) {
                     stopActiveAudio()
                 }
