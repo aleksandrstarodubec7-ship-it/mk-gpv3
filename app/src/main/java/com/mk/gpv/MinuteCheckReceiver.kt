@@ -113,14 +113,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
 
             if (!cfg.optBoolean("autoRefresh", true)) return
 
-            val voiceEnabled = cfg.optBoolean("voiceEnabled", true)
-            val quietEnabled = cfg.optBoolean("quietEnabled", false)
-            val quietStart = cfg.optString("quietStart", "22:00")
-            val quietEnd = cfg.optString("quietEnd", "08:00")
-
             val now = Calendar.getInstance()
-            val isQuiet = quietEnabled && isWithinTimeRange(quietStart, quietEnd, now)
-
             val profiles = extractAddressProfiles(cfg)
             if (profiles.isEmpty()) return
 
@@ -140,9 +133,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                         prefs = prefs,
                         profile = profile,
                         scheduleSnapshot = scheduleSnapshot,
-                        now = now,
-                        isQuiet = isQuiet,
-                        voiceEnabled = voiceEnabled
+                        now = now
                     )
                 }
 
@@ -151,9 +142,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                         appCtx = appCtx,
                         prefs = prefs,
                         profile = profile,
-                        tgForecast = tgForecast,
-                        isQuiet = isQuiet,
-                        voiceEnabled = voiceEnabled
+                        tgForecast = tgForecast
                     )
                 }
 
@@ -161,9 +150,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     processWorksForProfile(
                         appCtx = appCtx,
                         prefs = prefs,
-                        profile = profile,
-                        isQuiet = isQuiet,
-                        voiceEnabled = voiceEnabled
+                        profile = profile
                     )
                 }
             }
@@ -337,9 +324,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             prefs: SharedPreferences,
             profile: AddressProfile,
             scheduleSnapshot: ScheduleSnapshot,
-            now: Calendar,
-            isQuiet: Boolean,
-            voiceEnabled: Boolean
+            now: Calendar
         ) {
             val q = profile.queue
             val todaySlots = scheduleSnapshot.todayByQueue[q] ?: Array(48) { "green" }
@@ -367,9 +352,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                         title = "${profile.tabName}: Зміна по підгрупі $q",
                         body = "Оновлено інтервали: ${changedIntervals.take(5).joinToString(", ")}",
                         kind = "info",
-                        voiceKey = "changed",
-                        isQuiet = isQuiet,
-                        voiceEnabled = voiceEnabled
+                        voiceKey = "changed"
                     )
                 }
             }
@@ -385,9 +368,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     title = "${profile.tabName}: Графік на завтра ($q)",
                     body = "Оприлюднено офіційний графік відключень на завтра для підчерги $q",
                     kind = "info",
-                    voiceKey = "tomorrow",
-                    isQuiet = isQuiet,
-                    voiceEnabled = voiceEnabled
+                    voiceKey = "tomorrow"
                 )
             }
 
@@ -428,9 +409,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     title = "${profile.tabName}: Попередження про вимкнення",
                     body = "Підчерга $q: орієнтовне вимкнення о $timeStr (через ~$minsLeft хв)",
                     kind = "off",
-                    voiceKey = "off_${profile.warnOffMins}",
-                    isQuiet = isQuiet,
-                    voiceEnabled = voiceEnabled
+                    voiceKey = "off_${profile.warnOffMins}"
                 )
             }
 
@@ -443,9 +422,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     title = "${profile.tabName}: Попередження про увімкнення",
                     body = "Підчерга $q: орієнтовне увімкнення о $timeStr (через ~$minsLeft хв)",
                     kind = "on",
-                    voiceKey = "on_${profile.warnOnMins}",
-                    isQuiet = isQuiet,
-                    voiceEnabled = voiceEnabled
+                    voiceKey = "on_${profile.warnOnMins}"
                 )
             }
         }
@@ -500,9 +477,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             appCtx: Context,
             prefs: SharedPreferences,
             profile: AddressProfile,
-            tgForecast: TgForecast,
-            isQuiet: Boolean,
-            voiceEnabled: Boolean
+            tgForecast: TgForecast
         ) {
             val q = profile.queue
             val escapedQ = Regex.escape(q)
@@ -522,9 +497,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 title = "${profile.tabName}: Прогноз ГПВ з Telegram ($q)",
                 body = "Підчерга $q: $intervalsText",
                 kind = "info",
-                voiceKey = "tomorrow",
-                isQuiet = isQuiet,
-                voiceEnabled = voiceEnabled
+                voiceKey = "tomorrow"
             )
         }
 
@@ -555,9 +528,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         private fun processWorksForProfile(
             appCtx: Context,
             prefs: SharedPreferences,
-            profile: AddressProfile,
-            isQuiet: Boolean,
-            voiceEnabled: Boolean
+            profile: AddressProfile
         ) {
             try {
                 val nowSec = System.currentTimeMillis() / 1000L
@@ -605,9 +576,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                         title = title,
                         body = body,
                         kind = "off",
-                        voiceKey = voiceKey,
-                        isQuiet = isQuiet,
-                        voiceEnabled = voiceEnabled
+                        voiceKey = voiceKey
                     )
                 }
             } catch (_: Exception) {
@@ -621,21 +590,19 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             title: String,
             body: String,
             kind: String,
-            voiceKey: String,
-            isQuiet: Boolean,
-            voiceEnabled: Boolean
+            voiceKey: String
         ) {
             val sentPrefKey = "sent_$uniqueKey"
             if (prefs.contains(sentPrefKey)) return
             prefs.edit().putLong(sentPrefKey, System.currentTimeMillis()).apply()
 
-            if (isQuiet) return
-
-            GpvFirebaseMessagingService.wakeDeviceScreen(appCtx)
-            GpvFirebaseMessagingService.showHighAlertNotification(appCtx, title, body)
-            if (voiceEnabled && voiceKey.isNotEmpty()) {
-                GpvFirebaseMessagingService.speakUkrainian(appCtx, "$title. $body")
-            }
+            GpvFirebaseMessagingService.handleIncomingAlert(
+                context = appCtx,
+                title = title,
+                body = body,
+                kind = kind,
+                voiceKey = voiceKey
+            )
         }
 
         private fun normalizeSlotState(raw: String): String {
