@@ -30,6 +30,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         const val KEY_TG_PRELIMINARY_TITLE = "tg_preliminary_title"
         const val KEY_TG_PRELIMINARY_SLOTS = "tg_preliminary_slots"
         const val KEY_TG_PRELIMINARY_TIME = "tg_preliminary_time"
+        const val KEY_TG_PRELIMINARY_DATE = "tg_preliminary_date"
+        const val KEY_TG_PRELIMINARY_IS_TOMORROW = "tg_preliminary_is_tomorrow"
         private const val KEY_LAST_CLEANUP_AT = "last_sent_cleanup_at"
 
         private const val OFF_BASE = "https://off.energy.mk.ua"
@@ -148,7 +150,33 @@ class MinuteCheckReceiver : BroadcastReceiver() {
 
             if (!cfg.optBoolean("autoRefresh", true)) return
 
-            val now = Calendar.getInstance()
+            val kyivZone = TimeZone.getTimeZone("Europe/Kyiv")
+            val now = Calendar.getInstance(kyivZone)
+            val todayDdMm = String.format(
+                Locale.US,
+                "%02d.%02d",
+                now.get(Calendar.DAY_OF_MONTH),
+                now.get(Calendar.MONTH) + 1
+            )
+            val tomorrowCal = (now.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+            val expectedTomorrowDdMm = String.format(
+                Locale.US,
+                "%02d.%02d",
+                tomorrowCal.get(Calendar.DAY_OF_MONTH),
+                tomorrowCal.get(Calendar.MONTH) + 1
+            )
+
+            // Якщо збережений у prefs прогноз із Telegram був на сьогодні або старішу дату — чистимо його як "на завтра"
+            val savedTgDate = prefs.getString(KEY_TG_PRELIMINARY_DATE, "") ?: ""
+            if (savedTgDate.isNotBlank() && savedTgDate != expectedTomorrowDdMm) {
+                prefs.edit()
+                    .putBoolean(KEY_TG_PRELIMINARY_IS_TOMORROW, false)
+                    .remove(KEY_TG_PRELIMINARY_SLOTS)
+                    .apply()
+            }
+
             val quietEnabled = cfg.optBoolean("quietEnabled", false)
             val quietStart = cfg.optString("quietStart", "22:00")
             val quietEnd = cfg.optString("quietEnd", "08:00")
@@ -158,14 +186,19 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             val profiles = extractAddressProfiles(cfg)
             if (profiles.isEmpty()) return
 
-            val scheduleSnapshot = fetchOfficialSchedule()
+            val scheduleSnapshot = fetchOfficialSchedule(kyivZone)
             val siteHasAnyScheduleData = scheduleSnapshot != null && (
                 scheduleSnapshot.hasTomorrow ||
                     scheduleSnapshot.tomorrowByQueue.isNotEmpty() ||
                     scheduleSnapshot.todayByQueue.isNotEmpty()
                 )
 
-            val tgForecast = if (!siteHasAnyScheduleData) fetchTelegramForecast(prefs) else null
+            val tgForecast = if (!siteHasAnyScheduleData) {
+                fetchTelegramForecast(prefs, todayDdMm, expectedTomorrowDdMm)
+            } else {
+                prefs.edit().putBoolean(KEY_TG_PRELIMINARY_IS_TOMORROW, false).apply()
+                null
+            }
 
             for (profile in profiles) {
                 if (!profile.tabEnabled) continue
@@ -195,7 +228,13 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     )
                 }
 
-                if (q.isNotBlank() && tgForecast != null && !siteHasQueueSchedule && !siteHasAnyScheduleData) {
+                if (
+                    q.isNotBlank() &&
+                    tgForecast != null &&
+                    tgForecast.isStrictlyForTomorrow &&
+                    !siteHasQueueSchedule &&
+                    !siteHasAnyScheduleData
+                ) {
                     processTelegramForecastForProfile(
                         appCtx = appCtx,
                         prefs = prefs,
@@ -300,7 +339,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             val hasTomorrow: Boolean
         )
 
-        private fun fetchOfficialSchedule(): ScheduleSnapshot? {
+        private fun fetchOfficialSchedule(kyivZone: TimeZone): ScheduleSnapshot? {
             return try {
                 val ts = System.currentTimeMillis()
                 val qRaw = httpGet("$OFF_BASE/api/outage-queue/by-type/3?_=$ts") ?: return null
@@ -333,7 +372,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     }
                 }
 
-                val calToday = Calendar.getInstance()
+                val calToday = Calendar.getInstance(kyivZone)
                 val todayKey = formatDayKey(calToday)
                 val calTomorrow = (calToday.clone() as Calendar).apply {
                     add(Calendar.DAY_OF_YEAR, 1)
@@ -500,10 +539,37 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             val postId: String,
             val title: String,
             val text: String,
-            val stamp: String
+            val stamp: String,
+            val detectedDateDdMm: String?,
+            val isStrictlyForTomorrow: Boolean
         )
 
-        private fun fetchTelegramForecast(prefs: SharedPreferences): TgForecast? {
+        private fun extractPostDateDdMm(text: String): String? {
+            val fullDateMatch = Regex("""\b([0-3]?\d)[./-]([01]?\d)[./-](20\d{2})\b""").find(text)
+            if (fullDateMatch != null) {
+                val d = fullDateMatch.groupValues[1].toIntOrNull() ?: return null
+                val m = fullDateMatch.groupValues[2].toIntOrNull() ?: return null
+                if (d in 1..31 && m in 1..12) {
+                    return String.format(Locale.US, "%02d.%02d", d, m)
+                }
+            }
+
+            val shortDateMatch = Regex("""\b([0-3]?\d)[./]([01]?\d)\b""").find(text)
+            if (shortDateMatch != null) {
+                val d = shortDateMatch.groupValues[1].toIntOrNull() ?: return null
+                val m = shortDateMatch.groupValues[2].toIntOrNull() ?: return null
+                if (d in 1..31 && m in 1..12) {
+                    return String.format(Locale.US, "%02d.%02d", d, m)
+                }
+            }
+            return null
+        }
+
+        private fun fetchTelegramForecast(
+            prefs: SharedPreferences,
+            todayDdMm: String,
+            expectedTomorrowDdMm: String
+        ): TgForecast? {
             return try {
                 val html = httpGet("$TG_CHANNEL_URL?_=${System.currentTimeMillis()}") ?: return null
                 val postRegex = Regex("""data-post="mykolaivoblenergo/(\d+)"[\s\S]*?tgme_widget_message_text[^>]*>([\s\S]*?)</div>""")
@@ -527,13 +593,40 @@ class MinuteCheckReceiver : BroadcastReceiver() {
 
                     if (looksLikeSchedule) {
                         val stamp = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date())
-                        val title = "Попередній графік ГПВ (Telegram)"
+                        val detectedDate = extractPostDateDdMm(cleanText)
+                        val isTodayOrPastDate = detectedDate != null && detectedDate != expectedTomorrowDdMm && detectedDate == todayDdMm
+                        val explicitlyTodayOnly = isTodayOrPastDate ||
+                            ((lower.contains("на сьогодні") || lower.contains("діє сьогодні")) &&
+                                !lower.contains("на завтра") &&
+                                (detectedDate == null || detectedDate != expectedTomorrowDdMm))
+
+                        val isStrictlyForTomorrow = !explicitlyTodayOnly &&
+                            (detectedDate == expectedTomorrowDdMm || (detectedDate == null && lower.contains("на завтра")))
+
+                        val title = if (isStrictlyForTomorrow && detectedDate != null) {
+                            "Прогноз ГПВ на $detectedDate (Telegram)"
+                        } else if (detectedDate != null) {
+                            "Графік ГПВ на $detectedDate (Telegram)"
+                        } else {
+                            "Попередній графік ГПВ (Telegram)"
+                        }
+
                         prefs.edit()
                             .putString(KEY_TG_PRELIMINARY_TEXT, cleanText)
                             .putString(KEY_TG_PRELIMINARY_TITLE, title)
                             .putString(KEY_TG_PRELIMINARY_TIME, stamp)
+                            .putString(KEY_TG_PRELIMINARY_DATE, detectedDate ?: "")
+                            .putBoolean(KEY_TG_PRELIMINARY_IS_TOMORROW, isStrictlyForTomorrow)
                             .apply()
-                        return TgForecast(postId, title, cleanText, stamp)
+
+                        return TgForecast(
+                            postId = postId,
+                            title = title,
+                            text = cleanText,
+                            stamp = stamp,
+                            detectedDateDdMm = detectedDate,
+                            isStrictlyForTomorrow = isStrictlyForTomorrow
+                        )
                     }
                 }
                 null
@@ -550,6 +643,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             isQuietNow: Boolean,
             voiceEnabled: Boolean
         ) {
+            if (!tgForecast.isStrictlyForTomorrow) return
+
             val q = profile.queue
             val escapedQ = Regex.escape(q)
             val lineRegex = Regex("""(?:^|[\n\r,;•|])\s*(?:підчерга|черга)?\s*$escapedQ\s*[–—:-]\s*([^\n\r]+)""", RegexOption.IGNORE_CASE)
@@ -560,12 +655,14 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             val slots = parseIntervalsToSlots(intervalsText)
             prefs.edit().putString(KEY_TG_PRELIMINARY_SLOTS, JSONArray(slots.toList()).toString()).apply()
 
-            val sig = "bg_tg_${profile.id}_${tgForecast.postId}_${q}_$intervalsText"
+            val dateTag = tgForecast.detectedDateDdMm ?: "tomorrow"
+            val sig = "bg_tg_${profile.id}_${tgForecast.postId}_${dateTag}_${q}_$intervalsText"
+            val dateSuffix = tgForecast.detectedDateDdMm?.let { " на $it" } ?: ""
             deliverOnce(
                 appCtx = appCtx,
                 prefs = prefs,
                 uniqueKey = sig,
-                title = "${profile.tabName}: Прогноз ГПВ з Telegram ($q)",
+                title = "${profile.tabName}: Прогноз ГПВ$dateSuffix з Telegram ($q)",
                 body = "Підчерга $q: $intervalsText",
                 kind = "tomorrow",
                 voiceKey = if (voiceEnabled) "tomorrow" else "",
