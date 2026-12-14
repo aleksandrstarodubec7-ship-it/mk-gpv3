@@ -1,6 +1,7 @@
 package com.mk.gpv
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -22,11 +23,15 @@ import ua.mk.gpv.obl.GpvTopicManager
 import ua.mk.gpv.obl.R
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
 
+    @SuppressLint("SetJavaScriptEnabled", "Deprecation")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -46,6 +51,14 @@ class MainActivity : AppCompatActivity() {
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             settings.mediaPlaybackRequiresUserGesture = false
+            settings.allowFileAccess = true
+            settings.allowContentAccess = true
+            settings.allowFileAccessFromFileURLs = true
+            settings.allowUniversalAccessFromFileURLs = true
+            settings.userAgentString =
+                "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+            setNetworkAvailable(true)
 
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
@@ -82,6 +95,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::webView.isInitialized) {
+            webView.setNetworkAvailable(true)
+        }
         GpvTopicManager.syncSubscriptions(this)
     }
 
@@ -107,6 +123,61 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun getSelectedSubqueue(): String {
             return GpvTopicManager.getSavedSubqueue(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun httpGet(urlStr: String): String {
+            var conn: HttpURLConnection? = null
+            return try {
+                conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 10_000
+                    readTimeout = 10_000
+                    setRequestProperty(
+                        "User-Agent",
+                        "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                    )
+                    setRequestProperty("Accept", "application/json, text/plain, */*")
+                }
+                if (conn.responseCode in 200..299) {
+                    conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                } else {
+                    ""
+                }
+            } catch (_: Exception) {
+                ""
+            } finally {
+                conn?.disconnect()
+            }
+        }
+
+        @JavascriptInterface
+        fun httpPostJson(urlStr: String, jsonBody: String): String {
+            var conn: HttpURLConnection? = null
+            return try {
+                conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    connectTimeout = 10_000
+                    readTimeout = 10_000
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "application/json, text/plain, */*")
+                    setRequestProperty(
+                        "User-Agent",
+                        "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                    )
+                }
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(jsonBody) }
+                if (conn.responseCode in 200..299) {
+                    conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                } else {
+                    ""
+                }
+            } catch (_: Exception) {
+                ""
+            } finally {
+                conn?.disconnect()
+            }
         }
 
         @JavascriptInterface
