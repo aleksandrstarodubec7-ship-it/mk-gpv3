@@ -19,6 +19,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import ua.mk.gpv.obl.GpvFirebaseMessagingService
 import ua.mk.gpv.obl.GpvTopicManager
+import ua.mk.gpv.obl.R
 import java.io.File
 import java.io.FileOutputStream
 
