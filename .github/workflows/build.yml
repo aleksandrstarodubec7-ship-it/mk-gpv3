@@ -43,6 +43,9 @@ jobs:
 
       - name: Build Debug APK
         run: |
+          if [ ! -f "./gradlew" ]; then
+            gradle wrapper --no-daemon
+          fi
           chmod +x ./gradlew
           ./gradlew assembleDebug --stacktrace
 
