@@ -52,7 +52,7 @@ object GpvTopicManager {
         return normalizeSubqueue(prefs.getString(KEY_SUBQUEUE, "1.1") ?: "1.1").ifEmpty { "1.1" }
     }
 
-    private fun collectTargetTopics(context: Context): Set<String> {
+    fun collectTargetTopics(context: Context): Set<String> {
         val topics = mutableSetOf<String>()
 
         toTopicName(getSavedSubqueue(context))?.let { topics.add(it) }
