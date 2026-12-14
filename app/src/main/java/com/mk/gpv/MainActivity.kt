@@ -2,13 +2,13 @@ package com.mk.gpv
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Base64
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -18,6 +18,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import org.json.JSONObject
 import ua.mk.gpv.obl.GpvFirebaseMessagingService
 import ua.mk.gpv.obl.GpvTopicManager
 import ua.mk.gpv.obl.R
@@ -43,6 +44,7 @@ class MainActivity : AppCompatActivity() {
 
         GpvFirebaseMessagingService.ensureChannel(this)
         GpvTopicManager.syncSubscriptions(this)
+        MinuteCheckReceiver.scheduleNext(this, 60_000L)
 
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -114,6 +116,42 @@ class MainActivity : AppCompatActivity() {
     private inner class AndroidBridge {
 
         @JavascriptInterface
+        fun saveMonitorConfig(jsonConfig: String) {
+            getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .putString("monitor_config", jsonConfig)
+                .apply()
+
+            try {
+                val obj = JSONObject(jsonConfig)
+                val q = obj.optString("queue", "")
+                if (q.isNotEmpty()) {
+                    GpvTopicManager.saveSubqueueAndSubscribe(applicationContext, q)
+                }
+            } catch (_: Exception) {
+            }
+
+            MinuteCheckReceiver.scheduleNext(applicationContext, 60_000L)
+        }
+
+        @JavascriptInterface
+        fun getPreliminaryTelegramSchedule(): String {
+            val prefs = getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
+            val text = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_TEXT, "") ?: ""
+            val title = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_TITLE, "") ?: ""
+            val slots = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_SLOTS, "") ?: ""
+            val time = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_TIME, "") ?: ""
+            if (text.isEmpty() && slots.isEmpty()) return ""
+            val obj = JSONObject().apply {
+                put("title", title)
+                put("text", text)
+                put("slots", slots)
+                put("time", time)
+            }
+            return obj.toString()
+        }
+
+        @JavascriptInterface
         fun selectSubqueue(subqueue: String) {
             runOnUiThread {
                 GpvTopicManager.saveSubqueueAndSubscribe(applicationContext, subqueue)
@@ -123,6 +161,12 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun getSelectedSubqueue(): String {
             return GpvTopicManager.getSavedSubqueue(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun getSubscribedTopic(): String {
+            val sq = GpvTopicManager.getSavedSubqueue(applicationContext).replace(".", "_")
+            return if (sq.isNotEmpty()) "subqueue_$sq" else "subqueue_1_1"
         }
 
         @JavascriptInterface
@@ -189,11 +233,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun showNotificationWithVoice(title: String, body: String) {
+        fun showNotificationWithVoice(title: String, body: String, kind: String, voiceKey: String) {
             runOnUiThread {
                 GpvFirebaseMessagingService.wakeDeviceScreen(applicationContext)
                 GpvFirebaseMessagingService.showHighAlertNotification(applicationContext, title, body)
-                GpvFirebaseMessagingService.speakUkrainian(applicationContext, "$title. $body")
+                if (voiceKey.isNotEmpty()) {
+                    GpvFirebaseMessagingService.speakUkrainian(applicationContext, "$title. $body")
+                }
             }
         }
 
@@ -209,21 +255,19 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun shareCurrentScreen() {
+        fun shareImage(dataUrl: String, caption: String) {
             runOnUiThread {
                 try {
-                    val bitmap = Bitmap.createBitmap(
-                        webView.width.coerceAtLeast(1),
-                        webView.height.coerceAtLeast(1),
-                        Bitmap.Config.ARGB_8888
-                    )
-                    val canvas = Canvas(bitmap)
-                    webView.draw(canvas)
-
+                    val base64Part = dataUrl.substringAfter("base64,", "")
+                    if (base64Part.isEmpty()) {
+                        shareText(caption)
+                        return@runOnUiThread
+                    }
+                    val bytes = Base64.decode(base64Part, Base64.DEFAULT)
                     val cacheDir = File(cacheDir, "images").apply { mkdirs() }
-                    val file = File(cacheDir, "gpv_screen.png")
+                    val file = File(cacheDir, "gpv_schedule.png")
                     FileOutputStream(file).use { out ->
-                        bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+                        out.write(bytes)
                     }
 
                     val uri: Uri = FileProvider.getUriForFile(
@@ -234,10 +278,12 @@ class MainActivity : AppCompatActivity() {
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                         type = "image/png"
                         putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_TEXT, caption)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     startActivity(Intent.createChooser(shareIntent, getString(R.string.app_name)))
                 } catch (_: Exception) {
+                    shareText(caption)
                 }
             }
         }
