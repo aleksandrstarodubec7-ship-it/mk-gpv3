@@ -7,6 +7,7 @@ object GpvTopicManager {
     private const val PREFS_NAME = "gpv_obl_prefs"
     private const val KEY_SUBQUEUE = "selected_subqueue"
     private const val KEY_ACTIVE_TOPIC = "active_topic"
+    private const val TOPIC_ALL = "all_gpv"
 
     private val ALL_TOPICS = listOf(
         "subqueue_1_1", "subqueue_1_2",
@@ -17,35 +18,52 @@ object GpvTopicManager {
         "subqueue_6_1", "subqueue_6_2"
     )
 
+    private fun normalizeSubqueue(raw: String): String {
+        val cleaned = raw.trim()
+        if (cleaned.isEmpty()) return "1.1"
+        val match = Regex("""([1-6])[\._-]([1-2])""").find(cleaned)
+        return if (match != null) {
+            "${match.groupValues[1]}.${match.groupValues[2]}"
+        } else {
+            cleaned
+        }
+    }
+
     fun saveSubqueueAndSubscribe(context: Context, subqueue: String) {
-        val normalizedSq = subqueue.trim().ifEmpty { "1.1" }
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val appCtx = context.applicationContext
+        val normalizedSq = normalizeSubqueue(subqueue)
+        val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putString(KEY_SUBQUEUE, normalizedSq).apply()
-        syncSubscriptions(context)
+        syncSubscriptions(appCtx)
     }
 
     fun getSavedSubqueue(context: Context): String {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_SUBQUEUE, "1.1") ?: "1.1"
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return normalizeSubqueue(prefs.getString(KEY_SUBQUEUE, "1.1") ?: "1.1")
     }
 
     fun syncSubscriptions(context: Context) {
-        val sq = getSavedSubqueue(context)
-        val targetTopic = "subqueue_" + sq.replace(".", "_")
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val appCtx = context.applicationContext
+        val sq = getSavedSubqueue(appCtx)
+        val targetTopic = "subqueue_" + sq.replace(Regex("[^0-9]+"), "_").trim('_')
+        val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val prevTopic = prefs.getString(KEY_ACTIVE_TOPIC, null)
 
-        val fcm = FirebaseMessaging.getInstance()
-        fcm.subscribeToTopic("all_gpv")
-        fcm.subscribeToTopic(targetTopic)
+        try {
+            val fcm = FirebaseMessaging.getInstance()
+            fcm.subscribeToTopic(TOPIC_ALL)
+            fcm.subscribeToTopic(targetTopic)
 
-        if (prevTopic != null && prevTopic != targetTopic) {
-            fcm.unsubscribeFromTopic(prevTopic)
-        }
-        for (t in ALL_TOPICS) {
-            if (t != targetTopic) {
-                fcm.unsubscribeFromTopic(t)
+            if (!prevTopic.isNullOrBlank() && prevTopic != targetTopic && prevTopic != TOPIC_ALL) {
+                fcm.unsubscribeFromTopic(prevTopic)
             }
+
+            for (topic in ALL_TOPICS) {
+                if (topic != targetTopic) {
+                    fcm.unsubscribeFromTopic(topic)
+                }
+            }
+        } catch (_: Exception) {
         }
 
         prefs.edit().putString(KEY_ACTIVE_TOPIC, targetTopic).apply()
