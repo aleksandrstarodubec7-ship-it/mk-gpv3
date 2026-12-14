@@ -348,7 +348,7 @@
     .addr-tab-btn.disabled-tab {
       opacity: 0.55;
     }
-    .addr-tab-plus {
+    .addr-tab-btn.plus {
       width: 38px;
       height: 38px;
       padding: 0;
@@ -719,7 +719,7 @@
           <div class="card-title">🌐 Тест реального серверного PUSH (FCM через 15 сек)</div>
         </div>
         <div style="font-size: 0.82rem; color: var(--muted); margin-bottom: 10px;">
-          Натисніть кнопку — запит піде на сервер Cloudflare Worker, який через 15 секунд надішле справжній push у Firebase Cloud Messaging. Заблокуйте екран, щоб перевірити пробудження телефону.
+          Натисніть кнопку — запит піде на сервер Cloudflare Worker, який через 15 секунд надішле справжній push у Firebase Cloud Messaging. Заблокуйте екран, щоб перевірити пробудження телефону та озвучування.
         </div>
         <div class="test-grid">
           <button class="btn-test-alert warn" id="btnTestWarnOff15s">🔴 Попередження про вимкнення (сервер 15 с)</button>
@@ -1194,7 +1194,7 @@
         addChangelogEntry(`Серверний тест FCM (15 с): ${label}`, `Топік ${topic} • ${body}`);
 
         let secLeft = 15;
-        bannerEl.textContent = `✅ Сервер прийняв! Справжній FCM-пуш прийде через ${secLeft} с — заблокуйте екран зараз!`;
+        bannerEl.textContent = `✅ Сервер прийняв! Голосовий FCM-пуш прийде через ${secLeft} с — заблокуйте екран зараз!`;
         testCountdownTimer = setInterval(() => {
           secLeft -= 1;
           if (secLeft > 0) {
@@ -1605,7 +1605,7 @@
 
       if (savedAddresses.length < 8) {
         const plusBtn = document.createElement("button");
-        plusBtn.className = "addr-tab-plus";
+        plusBtn.className = "addr-tab-btn plus";
         plusBtn.title = "Додати нову адресу";
         plusBtn.textContent = "+";
         plusBtn.onclick = () => openSettingsModal("new");
@@ -2731,7 +2731,7 @@
       requestServerTestPush15s(
         "Попередження про вимкнення",
         "Попередження про вимкнення",
-        `Підчерга ${selectedQueue}: орієнтовне вимкнення через 15 хв (серверний тест)`,
+        `Підчерга ${selectedQueue}: орієнтовне вимкнення через 15 хв`,
         "off"
       );
     };
@@ -2740,7 +2740,7 @@
       requestServerTestPush15s(
         "Попередження про увімкнення",
         "Попередження про увімкнення",
-        `Підчерга ${selectedQueue}: орієнтовне увімкнення через 15 хв (серверний тест)`,
+        `Підчерга ${selectedQueue}: орієнтовне увімкнення через 15 хв`,
         "on"
       );
     };
@@ -2749,7 +2749,7 @@
       requestServerTestPush15s(
         "Зміна графіка",
         "Зміна по вашій підгрупі",
-        `Підчерга ${selectedQueue}: оновлено інтервали графіка (серверний тест)`,
+        `Підчерга ${selectedQueue}: оновлено інтервали графіка`,
         "changed"
       );
     };
@@ -2758,7 +2758,7 @@
       requestServerTestPush15s(
         "Графік на завтра",
         "Додано графік на завтра",
-        `Оприлюднено графік відключень на завтра для підчерги ${selectedQueue} (серверний тест)`,
+        `Оприлюднено графік відключень на завтра для підчерги ${selectedQueue}`,
         "tomorrow"
       );
     };
@@ -2767,7 +2767,7 @@
       requestServerTestPush15s(
         "Аварійні роботи",
         "Зміна по АВАРІЙНИМ роботам",
-        "Тестове аварійне відключення електроенергії за вашою адресою (серверний тест)",
+        "Аварійне відключення електроенергії за вашою адресою",
         "emergency_work"
       );
     };
@@ -2776,7 +2776,7 @@
       requestServerTestPush15s(
         "Планові роботи",
         "Зміна по ЗАПЛАНОВАНИМ роботам",
-        "Тестове планове обслуговування мереж за вашою адресою (серверний тест)",
+        "Планове обслуговування мереж за вашою адресою",
         "planned_work"
       );
     };
