@@ -1766,7 +1766,7 @@
       const rows = 12;
       const width = 920;
       const headerHeight = 125;
-      const footerHeight = 128;
+      const footerHeight = 152;
       const cellW = 206;
       const cellH = 62;
       const gapX = 14;
@@ -1836,7 +1836,7 @@
         { color: "#eab308", text: "Можливе відкл./підкл." }
       ];
       let lx = 30;
-      const ly = height - 82;
+      const ly = height - 106;
       ctx.textAlign = "left";
       ctx.font = "600 18px sans-serif";
       legendItems.forEach((item) => {
@@ -1850,10 +1850,14 @@
         lx += ctx.measureText(item.text).width + 48;
       });
 
-      const footerY = height - 38;
+      const footerY = height - 62;
       ctx.fillStyle = "#94a3b8";
       ctx.font = "600 18px sans-serif";
       ctx.fillText(`Підчерга ${selectedQueue} • Актуальні дані станом на ${formatActualStamp(now)}`, 28, footerY);
+
+      ctx.fillStyle = "#64748b";
+      ctx.font = "600 16px sans-serif";
+      ctx.fillText("Розробник та власник: Стародубець Олександр Сергійович", 28, height - 28);
 
       return canvas.toDataURL("image/png");
     }
