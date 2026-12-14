@@ -14,9 +14,18 @@ class BootReceiver : BroadcastReceiver() {
             action == "android.intent.action.QUICKBOOT_POWERON"
         ) {
             val appCtx = context.applicationContext
-            GpvFirebaseMessagingService.ensureChannels(appCtx)
-            BgMonitorService.start(appCtx)
-            MinuteCheckReceiver.scheduleNext(appCtx, 5_000L)
+            try {
+                GpvFirebaseMessagingService.ensureChannels(appCtx)
+            } catch (_: Exception) {
+            }
+            try {
+                BgMonitorService.start(appCtx)
+            } catch (_: Exception) {
+            }
+            try {
+                MinuteCheckReceiver.scheduleNext(appCtx, 5_000L)
+            } catch (_: Exception) {
+            }
         }
     }
 }
