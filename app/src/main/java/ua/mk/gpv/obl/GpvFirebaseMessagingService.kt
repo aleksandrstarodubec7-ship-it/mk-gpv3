@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -45,8 +48,8 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
 
     companion object {
         const val CHANNEL_ID = "gpv_voice_alerts_v1"
-        private const val PREFS_NAME = "mk_gpv_prefs"
-        private const val KEY_CONFIG_JSON = "monitor_config_json"
+        private const val PREFS_NAME = "gpv_prefs"
+        private const val KEY_CONFIG_JSON = "monitor_config"
 
         @Volatile
         private var ttsInstance: TextToSpeech? = null
@@ -56,6 +59,8 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
 
         @Volatile
         private var pendingUtterance: String? = null
+
+        private val mainHandler = Handler(Looper.getMainLooper())
 
         private fun readConfig(context: Context): JSONObject? {
             return try {
@@ -122,13 +127,15 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             }
         }
 
+        @Suppress("DEPRECATION")
         fun wakeDeviceScreen(context: Context) {
             try {
                 val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
                 val wakeLock = pm.newWakeLock(
-                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                    PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
                     "mk_gpv_obl:alert_wake_lock"
                 )
+                wakeLock.setReferenceCounted(false)
                 wakeLock.acquire(6_000L)
             } catch (_: Exception) {
             }
@@ -167,10 +174,15 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
 
         private fun dispatchSpeech(engine: TextToSpeech, text: String) {
             try {
-                val params = android.os.Bundle().apply {
+                val params = Bundle().apply {
                     putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
                 }
-                engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, "gpv_alert_utt_${System.currentTimeMillis()}")
+                engine.speak(
+                    text,
+                    TextToSpeech.QUEUE_FLUSH,
+                    params,
+                    "gpv_alert_utt_${System.currentTimeMillis()}"
+                )
             } catch (_: Exception) {
             }
         }
@@ -180,52 +192,56 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             if (cleanText.isEmpty()) return
 
             val appCtx = context.applicationContext
-            val existing = ttsInstance
+            mainHandler.post {
+                val existing = ttsInstance
+                if (existing != null && ttsReady) {
+                    dispatchSpeech(existing, cleanText)
+                    return@post
+                }
 
-            if (existing != null && ttsReady) {
-                dispatchSpeech(existing, cleanText)
-                return
-            }
+                pendingUtterance = cleanText
 
-            pendingUtterance = cleanText
+                if (existing == null) {
+                    ttsReady = false
+                    ttsInstance = TextToSpeech(appCtx) { status ->
+                        mainHandler.post {
+                            val engine = ttsInstance ?: return@post
+                            if (status == TextToSpeech.SUCCESS) {
+                                val ukLocale = Locale("uk", "UA")
+                                val langResult = engine.setLanguage(ukLocale)
+                                if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                                    val ukNoCountry = engine.setLanguage(Locale("uk"))
+                                    if (ukNoCountry == TextToSpeech.LANG_MISSING_DATA || ukNoCountry == TextToSpeech.LANG_NOT_SUPPORTED) {
+                                        engine.setLanguage(Locale.getDefault())
+                                    }
+                                }
 
-            if (existing == null) {
-                ttsReady = false
-                ttsInstance = TextToSpeech(appCtx) { status ->
-                    val engine = ttsInstance ?: return@TextToSpeech
-                    if (status == TextToSpeech.SUCCESS) {
-                        val ukLocale = Locale("uk", "UA")
-                        val langResult = engine.setLanguage(ukLocale)
-                        if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                            val ukNoCountry = engine.setLanguage(Locale("uk"))
-                            if (ukNoCountry == TextToSpeech.LANG_MISSING_DATA || ukNoCountry == TextToSpeech.LANG_NOT_SUPPORTED) {
-                                engine.setLanguage(Locale.getDefault())
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                                    val attrs = AudioAttributes.Builder()
+                                        .setUsage(AudioAttributes.USAGE_ALARM)
+                                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                        .build()
+                                    engine.setAudioAttributes(attrs)
+                                }
+
+                                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                                    override fun onStart(utteranceId: String?) {}
+                                    override fun onDone(utteranceId: String?) {}
+
+                                    @Deprecated("Deprecated in Java")
+                                    override fun onError(utteranceId: String?) {}
+                                })
+
+                                ttsReady = true
+                                val toSay = pendingUtterance
+                                pendingUtterance = null
+                                if (!toSay.isNullOrBlank()) {
+                                    dispatchSpeech(engine, toSay)
+                                }
+                            } else {
+                                ttsReady = false
                             }
                         }
-
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                            val attrs = AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_ALARM)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                                .build()
-                            engine.setAudioAttributes(attrs)
-                        }
-
-                        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                            override fun onStart(utteranceId: String?) {}
-                            override fun onDone(utteranceId: String?) {}
-                            @Deprecated("Deprecated in Java")
-                            override fun onError(utteranceId: String?) {}
-                        })
-
-                        ttsReady = true
-                        val toSay = pendingUtterance
-                        pendingUtterance = null
-                        if (!toSay.isNullOrBlank()) {
-                            dispatchSpeech(engine, toSay)
-                        }
-                    } else {
-                        ttsReady = false
                     }
                 }
             }
