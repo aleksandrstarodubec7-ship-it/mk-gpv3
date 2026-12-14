@@ -2,9 +2,11 @@ package com.mk.gpv
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -38,6 +40,8 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        applyTaskDescription()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -106,8 +110,7 @@ class MainActivity : AppCompatActivity() {
                 if (::webView.isInitialized && webView.canGoBack()) {
                     webView.goBack()
                 } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+                    moveTaskToBack(true)
                 }
             }
         })
@@ -120,8 +123,29 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyTaskDescription() {
+        try {
+            val label = getString(R.string.app_name)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val icon = BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
+                setTaskDescription(ActivityManager.TaskDescription(label, R.mipmap.ic_launcher))
+                if (icon != null) {
+                    @Suppress("DEPRECATION")
+                    setTaskDescription(ActivityManager.TaskDescription(label, icon))
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val icon = BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
+                @Suppress("DEPRECATION")
+                setTaskDescription(ActivityManager.TaskDescription(label, icon))
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        applyTaskDescription()
         if (::webView.isInitialized) {
             webView.onResume()
             webView.resumeTimers()
