@@ -6,16 +6,15 @@ import android.content.Intent
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.PowerManager
 import org.json.JSONObject
 import ua.mk.gpv.obl.GpvFirebaseMessagingService
+import ua.mk.gpv.obl.GpvTopicManager
 import java.util.concurrent.Executors
 
 class BgMonitorService : Service() {
 
     companion object {
         private const val INTERVAL_MS = 60_000L
-        private const val WAKE_LOCK_TIMEOUT_MS = 60 * 60 * 1000L
 
         fun start(context: Context) {
             val appCtx = context.applicationContext
@@ -37,7 +36,6 @@ class BgMonitorService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
-    private var wakeLock: PowerManager.WakeLock? = null
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -56,19 +54,13 @@ class BgMonitorService : Service() {
     override fun onCreate() {
         super.onCreate()
         GpvFirebaseMessagingService.ensureChannels(applicationContext)
-
-        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
-        wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mk_gpv:service_lock")?.apply {
-            setReferenceCounted(false)
-            acquire(WAKE_LOCK_TIMEOUT_MS)
-        }
-
         handler.removeCallbacks(tickRunnable)
         handler.post(tickRunnable)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         GpvFirebaseMessagingService.ensureChannels(applicationContext)
+        GpvTopicManager.syncSubscriptions(applicationContext)
 
         val prefs = getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
         val rawCfg = prefs.getString("monitor_config", null)
@@ -83,15 +75,9 @@ class BgMonitorService : Service() {
         }
 
         if (!autoRefresh) {
+            MinuteCheckReceiver.cancelScheduled(applicationContext)
             stopSelf()
             return START_NOT_STICKY
-        }
-
-        if (wakeLock?.isHeld != true) {
-            try {
-                wakeLock?.acquire(WAKE_LOCK_TIMEOUT_MS)
-            } catch (_: Exception) {
-            }
         }
 
         MinuteCheckReceiver.scheduleNext(applicationContext, INTERVAL_MS)
@@ -105,10 +91,6 @@ class BgMonitorService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(tickRunnable)
-        try {
-            if (wakeLock?.isHeld == true) wakeLock?.release()
-        } catch (_: Exception) {
-        }
         try {
             executor.shutdownNow()
         } catch (_: Exception) {
