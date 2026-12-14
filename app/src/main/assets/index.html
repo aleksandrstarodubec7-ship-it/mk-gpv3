@@ -2784,6 +2784,7 @@
     document.getElementById("btnRefreshNow").onclick = () => {
       loadSchedule();
       loadWorks();
+      loadBanners(true);
     };
 
     document.getElementById("btnShareSchedule").onclick = () => {
@@ -2929,8 +2930,11 @@
       const badgeLabel = document.getElementById("adBadgeLabel");
       if (!bannerSlides.length) return;
 
-      const slide = bannerSlides[bannerIndex % bannerSlides.length];
-      counter.textContent = `${(bannerIndex % bannerSlides.length) + 1} / ${bannerSlides.length}`;
+      if (bannerIndex >= bannerSlides.length) {
+        bannerIndex = 0;
+      }
+      const slide = bannerSlides[bannerIndex];
+      counter.textContent = `${bannerIndex + 1} / ${bannerSlides.length}`;
       if (badgeLabel) {
         badgeLabel.textContent = slide.badge || "Реклама / Оголошення";
       }
@@ -2999,14 +3003,17 @@
     async function loadBanners(forceFetch = false) {
       const cached = loadJsonStorage(STORAGE_KEYS.bannersCache, null);
       const now = Date.now();
+      const fourHourBucket = Math.floor(now / ADS_REFRESH_TTL_MS);
 
       if (cached && Array.isArray(cached.slides) && cached.slides.length > 0) {
-        bannerIntervalMs = Number(cached.intervalMs) || 3000;
+        bannerIntervalMs = Math.max(1500, Number(cached.intervalMs) || 3000);
         bannerSlides = cached.slides;
         renderBannerSlide();
         restartBannerLoop();
 
-        if (!forceFetch && cached.fetchedAt && (now - Number(cached.fetchedAt)) < ADS_REFRESH_TTL_MS) {
+        const cacheAge = now - Number(cached.fetchedAt || 0);
+        const sameBucket = cached.bucket === fourHourBucket;
+        if (!forceFetch && sameBucket && cacheAge < ADS_REFRESH_TTL_MS) {
           return;
         }
       } else {
@@ -3017,7 +3024,7 @@
       }
 
       try {
-        const resp = await fetch(`${ADS_JSON_URL}?v=${Math.floor(now / ADS_REFRESH_TTL_MS)}`, { cache: "no-store" });
+        const resp = await fetch(`${ADS_JSON_URL}?t=${now}`, { cache: "no-store" });
         if (!resp.ok) return;
         const remote = await resp.json();
         const list = Array.isArray(remote?.slides) ? remote.slides : (Array.isArray(remote) ? remote : []);
@@ -3031,6 +3038,7 @@
         saveJsonStorage(STORAGE_KEYS.bannersCache, {
           intervalMs: ms,
           slides: activeSlides,
+          bucket: fourHourBucket,
           fetchedAt: now
         });
 
