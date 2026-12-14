@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ГПВ Миколаїв Обл-Енерго</title>
+  <title>ГПВ Миколаїв та області</title>
   <meta name="theme-color" content="#0f172a" />
   <style>
     :root {
@@ -31,7 +31,7 @@
       background: var(--bg);
       color: var(--text);
       line-height: 1.45;
-      padding: 16px 16px 185px 16px;
+      padding: 16px 16px 195px 16px;
     }
     .container { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
     .header {
@@ -168,6 +168,51 @@
       font-size: 0.8rem;
       height: 34px;
       padding: 0 12px;
+    }
+    .test-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px;
+    }
+    .btn-test-alert {
+      height: auto;
+      min-height: 42px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      color: #e0f2fe;
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-align: left;
+      line-height: 1.3;
+    }
+    .btn-test-alert.warn {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(248, 113, 113, 0.48);
+      color: #fecaca;
+    }
+    .btn-test-alert.ok {
+      background: rgba(34, 197, 94, 0.18);
+      border-color: rgba(74, 222, 128, 0.48);
+      color: #bbf7d0;
+    }
+    .test-countdown-banner {
+      margin-top: 10px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(234, 179, 8, 0.16);
+      border: 1px solid rgba(234, 179, 8, 0.45);
+      color: #fde047;
+      font-size: 0.85rem;
+      font-weight: 700;
+      display: none;
+    }
+    .test-countdown-banner.show { display: block; }
+    .test-countdown-banner.err {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
     }
 
     .detected-queue-box {
@@ -547,6 +592,14 @@
     .log-title { font-weight: 700; color: var(--text); }
     .log-body { font-size: 0.84rem; color: #cbd5e1; }
 
+    .dev-footer {
+      text-align: center;
+      font-size: 0.72rem;
+      color: var(--muted);
+      opacity: 0.85;
+      padding: 4px 8px 10px 8px;
+    }
+
     .ad-dock {
       position: fixed;
       left: 0;
@@ -609,7 +662,7 @@
   <div class="container">
     <div class="header">
       <div class="header-top-row">
-        <h1>⚡ ГПВ Миколаїв Обл-Енерго</h1>
+        <h1>⚡ ГПВ Миколаїв та області</h1>
         <button class="btn-gear-icon" id="btnToggleSettings" title="Налаштування">⚙</button>
       </div>
       <div class="header-actions">
@@ -659,6 +712,24 @@
           <span><i class="dot r"></i> Актуальне (яскраво-червоний)</span>
           <span><i class="dot y"></i> Можливе відключення / підключення</span>
         </div>
+      </div>
+
+      <div class="card" id="testAlertsCard" style="margin-bottom: 16px;">
+        <div class="card-top">
+          <div class="card-title">🌐 Тест реального серверного PUSH (FCM через 15 сек)</div>
+        </div>
+        <div style="font-size: 0.82rem; color: var(--muted); margin-bottom: 10px;">
+          Натисніть кнопку — запит піде на сервер Cloudflare Worker, який через 15 секунд надішле справжній push у Firebase Cloud Messaging. Заблокуйте екран, щоб перевірити пробудження телефону.
+        </div>
+        <div class="test-grid">
+          <button class="btn-test-alert warn" id="btnTestWarnOff15s">🔴 Попередження про вимкнення (сервер 15 с)</button>
+          <button class="btn-test-alert ok" id="btnTestWarnOn15s">🟢 Попередження про увімкнення (сервер 15 с)</button>
+          <button class="btn-test-alert" id="btnTestScheduleChange15s">🔄 Зміна графіка по підгрупі (сервер 15 с)</button>
+          <button class="btn-test-alert" id="btnTestTomorrowAdded15s">📅 Додано графік на завтра (сервер 15 с)</button>
+          <button class="btn-test-alert warn" id="btnTestEmergencyWork15s">🚨 Аварійні роботи за адресою (сервер 15 с)</button>
+          <button class="btn-test-alert" id="btnTestPlannedWork15s">🛠 Планові роботи за адресою (сервер 15 с)</button>
+        </div>
+        <div class="test-countdown-banner" id="testCountdownBanner"></div>
       </div>
 
       <div class="card" id="changelogCard">
@@ -790,16 +861,6 @@
       <div class="settings-grid">
         <div class="toggle-row">
           <div class="toggle-row-left">
-            <span class="toggle-label-main">Автооновлення щохвилини (у фоні та додатку)</span>
-          </div>
-          <label class="toggle-switch">
-            <input type="checkbox" id="optAutoRefresh" checked />
-            <span class="toggle-slider"></span>
-          </label>
-        </div>
-
-        <div class="toggle-row">
-          <div class="toggle-row-left">
             <span class="toggle-label-main">🗣 Голосові повідомлення</span>
           </div>
           <label class="toggle-switch">
@@ -842,6 +903,8 @@
       <div style="font-size: 0.8rem; color: var(--muted); margin-bottom: 10px;">Натисніть, щоб подивитися графік іншої черги. Ваші збережені вкладки не змінюються.</div>
       <div class="queues-bar" id="queuesBar"></div>
     </div>
+
+    <div class="dev-footer">Розробник та власник: Стародубець Олександр Сергійович</div>
   </div>
 
   <div class="ad-dock" id="adDock">
@@ -858,6 +921,7 @@
   <script>
     const OFF_BASE = "https://off.energy.mk.ua";
     const OUTAGE_API_URL = "https://www.energy.mk.ua/outage/api/v1/outage";
+    const PUSH_WORKER_TEST_URL = "https://mk-gpv-push-worker.aleksandrstarodubec7.workers.dev/test-push";
     const ADS_JSON_URL = "https://raw.githubusercontent.com/aleksandrstarodubec7-ship-it/mk-gpv-apk/main/ads.json";
     const ADS_REFRESH_TTL_MS = 4 * 60 * 60 * 1000;
     const SUBQUEUES = ["1.1", "1.2", "2.1", "2.2", "3.1", "3.2", "4.1", "4.2", "5.1", "5.2", "6.1", "6.2"];
@@ -891,6 +955,7 @@
     let activeDay = "today";
     let queueIdToNameMap = {};
     let pendingAddressDraft = null;
+    let testCountdownTimer = null;
 
     const selFilii = document.getElementById("selFilii");
     const selNs = document.getElementById("selNs");
@@ -917,15 +982,16 @@
     }
 
     function loadSettings() {
+      const saved = loadJsonStorage(STORAGE_KEYS.settings, {});
       return Object.assign(
         {
-          autoRefresh: true,
           voiceEnabled: true,
           quietEnabled: false,
           quietStart: "22:00",
           quietEnd: "08:00"
         },
-        loadJsonStorage(STORAGE_KEYS.settings, {})
+        saved,
+        { autoRefresh: true }
       );
     }
 
@@ -1074,7 +1140,7 @@
         street: curAddr ? curAddr.street : "",
         house: curAddr ? curAddr.house : "",
         addrLabel: curAddr ? curAddr.tabName : "",
-        autoRefresh: Boolean(settings.autoRefresh),
+        autoRefresh: true,
         voiceEnabled: Boolean(settings.voiceEnabled),
         warnOffEnabled: curAddr ? Boolean(curAddr.warnOffEnabled) : true,
         warnOffMins: curAddr ? (Number(curAddr.warnOffMins) || 15) : 15,
@@ -1087,6 +1153,64 @@
       };
       if (window.AndroidBridge && typeof window.AndroidBridge.saveMonitorConfig === "function") {
         window.AndroidBridge.saveMonitorConfig(JSON.stringify(payload));
+      }
+    }
+
+    async function requestServerTestPush15s(label, title, body, kind) {
+      const bannerEl = document.getElementById("testCountdownBanner");
+      if (testCountdownTimer) {
+        clearInterval(testCountdownTimer);
+        testCountdownTimer = null;
+      }
+
+      const topic = (window.AndroidBridge && typeof window.AndroidBridge.getSubscribedTopic === "function")
+        ? window.AndroidBridge.getSubscribedTopic()
+        : `gpv_subqueue_${String(selectedQueue).replace(".", "_")}`;
+
+      bannerEl.className = "test-countdown-banner show";
+      bannerEl.textContent = `📡 Надсилаємо запит на сервер Cloudflare (топік ${topic})...`;
+
+      try {
+        const resp = await fetch(PUSH_WORKER_TEST_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            topic,
+            title,
+            body,
+            kind,
+            delaySec: 15
+          })
+        });
+
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status}`);
+        }
+        const data = await resp.json();
+        if (!data || data.ok !== true) {
+          throw new Error(data?.error || "Сервер відхилив запит");
+        }
+
+        addChangelogEntry(`Серверний тест FCM (15 с): ${label}`, `Топік ${topic} • ${body}`);
+
+        let secLeft = 15;
+        bannerEl.textContent = `✅ Сервер прийняв! Справжній FCM-пуш прийде через ${secLeft} с — заблокуйте екран зараз!`;
+        testCountdownTimer = setInterval(() => {
+          secLeft -= 1;
+          if (secLeft > 0) {
+            bannerEl.textContent = `⏳ Сервер відраховує ${secLeft} с до відправки FCM-пуша — заблокуйте екран!`;
+          } else {
+            clearInterval(testCountdownTimer);
+            testCountdownTimer = null;
+            bannerEl.textContent = `📨 Сервер надіслав реальний FCM-пуш для «${label}»!`;
+            setTimeout(() => {
+              bannerEl.className = "test-countdown-banner";
+            }, 5000);
+          }
+        }, 1000);
+      } catch (err) {
+        bannerEl.className = "test-countdown-banner show err";
+        bannerEl.textContent = `❌ Помилка звернення до сервера push-воркера: ${err.message || err}`;
       }
     }
 
@@ -1183,7 +1307,6 @@
 
       btnCloseX.style.display = savedAddresses.length > 0 ? "inline-flex" : "none";
 
-      document.getElementById("optAutoRefresh").checked = Boolean(settings.autoRefresh);
       document.getElementById("optVoiceEnabled").checked = settings.voiceEnabled !== false;
       document.getElementById("optQuietEnabled").checked = Boolean(settings.quietEnabled);
       document.getElementById("inpQuietStart").value = settings.quietStart || "22:00";
@@ -1792,7 +1915,7 @@
 
       ctx.fillStyle = "#f8fafc";
       ctx.font = "bold 27px sans-serif";
-      ctx.fillText(`⚡ Застосунок ГПВ Миколаїв Обл-Енерго — підчерга ${selectedQueue}`, 40, 64);
+      ctx.fillText(`⚡ Застосунок ГПВ Миколаїв та області — підчерга ${selectedQueue}`, 40, 64);
 
       ctx.fillStyle = "#38bdf8";
       ctx.font = "bold 22px sans-serif";
@@ -1860,7 +1983,7 @@
 
     function buildShareCaption() {
       const dayLabel = activeDay === "tomorrow" ? "на завтра" : "на сьогодні";
-      return `⚡ Застосунок ГПВ Миколаїв Обл-Енерго — підчерга ${selectedQueue} (${dayLabel})\nАктуальні дані станом на ${formatActualStamp(new Date())}`;
+      return `⚡ Застосунок ГПВ Миколаїв та області — підчерга ${selectedQueue} (${dayLabel})\nАктуальні дані станом на ${formatActualStamp(new Date())}`;
     }
 
     async function shareScheduleVisual() {
@@ -2553,7 +2676,7 @@
         }
       }
 
-      settings.autoRefresh = document.getElementById("optAutoRefresh").checked;
+      settings.autoRefresh = true;
       settings.voiceEnabled = document.getElementById("optVoiceEnabled").checked;
       settings.quietEnabled = document.getElementById("optQuietEnabled").checked;
       settings.quietStart = document.getElementById("inpQuietStart").value || "22:00";
@@ -2603,6 +2726,60 @@
       const el = document.getElementById(id);
       if (el) el.onchange = refreshModalControlsState;
     });
+
+    document.getElementById("btnTestWarnOff15s").onclick = () => {
+      requestServerTestPush15s(
+        "Попередження про вимкнення",
+        "Попередження про вимкнення",
+        `Підчерга ${selectedQueue}: орієнтовне вимкнення через 15 хв (серверний тест)`,
+        "off"
+      );
+    };
+
+    document.getElementById("btnTestWarnOn15s").onclick = () => {
+      requestServerTestPush15s(
+        "Попередження про увімкнення",
+        "Попередження про увімкнення",
+        `Підчерга ${selectedQueue}: орієнтовне увімкнення через 15 хв (серверний тест)`,
+        "on"
+      );
+    };
+
+    document.getElementById("btnTestScheduleChange15s").onclick = () => {
+      requestServerTestPush15s(
+        "Зміна графіка",
+        "Зміна по вашій підгрупі",
+        `Підчерга ${selectedQueue}: оновлено інтервали графіка (серверний тест)`,
+        "changed"
+      );
+    };
+
+    document.getElementById("btnTestTomorrowAdded15s").onclick = () => {
+      requestServerTestPush15s(
+        "Графік на завтра",
+        "Додано графік на завтра",
+        `Оприлюднено графік відключень на завтра для підчерги ${selectedQueue} (серверний тест)`,
+        "tomorrow"
+      );
+    };
+
+    document.getElementById("btnTestEmergencyWork15s").onclick = () => {
+      requestServerTestPush15s(
+        "Аварійні роботи",
+        "Зміна по АВАРІЙНИМ роботам",
+        "Тестове аварійне відключення електроенергії за вашою адресою (серверний тест)",
+        "emergency_work"
+      );
+    };
+
+    document.getElementById("btnTestPlannedWork15s").onclick = () => {
+      requestServerTestPush15s(
+        "Планові роботи",
+        "Зміна по ЗАПЛАНОВАНИМ роботам",
+        "Тестове планове обслуговування мереж за вашою адресою (серверний тест)",
+        "planned_work"
+      );
+    };
 
     document.getElementById("btnRefreshNow").onclick = () => {
       loadSchedule();
@@ -2899,10 +3076,8 @@
 
     setInterval(() => {
       renderSchedule();
-      if (settings.autoRefresh) {
-        loadSchedule();
-        loadWorks();
-      }
+      loadSchedule();
+      loadWorks();
     }, 60000);
 
     document.addEventListener("visibilitychange", () => {
