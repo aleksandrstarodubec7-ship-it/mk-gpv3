@@ -159,7 +159,13 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             if (profiles.isEmpty()) return
 
             val scheduleSnapshot = fetchOfficialSchedule()
-            val tgForecast = fetchTelegramForecast(prefs)
+            val siteHasAnyScheduleData = scheduleSnapshot != null && (
+                scheduleSnapshot.hasTomorrow ||
+                    scheduleSnapshot.tomorrowByQueue.isNotEmpty() ||
+                    scheduleSnapshot.todayByQueue.isNotEmpty()
+                )
+
+            val tgForecast = if (!siteHasAnyScheduleData) fetchTelegramForecast(prefs) else null
 
             for (profile in profiles) {
                 if (!profile.tabEnabled) continue
@@ -171,10 +177,10 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 val todaySlots = scheduleSnapshot?.todayByQueue?.get(q)
                 val tomorrowSlots = scheduleSnapshot?.tomorrowByQueue?.get(q)
 
-                val hasSiteTomorrowSchedule = scheduleSnapshot != null && (
+                val siteHasQueueSchedule = scheduleSnapshot != null && (
                     scheduleSnapshot.hasTomorrow ||
                         tomorrowSlots != null ||
-                        (todaySlots != null && todaySlots.any { it != "green" })
+                        todaySlots != null
                     )
 
                 if (q.isNotBlank() && scheduleSnapshot != null) {
@@ -189,7 +195,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     )
                 }
 
-                if (q.isNotBlank() && tgForecast != null && !hasSiteTomorrowSchedule) {
+                if (q.isNotBlank() && tgForecast != null && !siteHasQueueSchedule && !siteHasAnyScheduleData) {
                     processTelegramForecastForProfile(
                         appCtx = appCtx,
                         prefs = prefs,
@@ -393,29 +399,18 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             val nowIdx = (now.get(Calendar.HOUR_OF_DAY) * 2 + if (now.get(Calendar.MINUTE) >= 30) 1 else 0).coerceIn(0, 47)
 
             if (prevJoined != null && prevJoined != nextJoined) {
-                val prevArr = prevJoined.split(",")
-                val changedIntervals = mutableListOf<String>()
-                for (i in 0 until 48) {
-                    val oldSt = prevArr.getOrNull(i) ?: "green"
-                    val newSt = todaySlots[i]
-                    if (oldSt != newSt) {
-                        changedIntervals.add("${formatSlotTime(i)} (${humanSlotState(newSt)})")
-                    }
-                }
-                if (changedIntervals.isNotEmpty()) {
-                    val sig = "bg_change_${profile.id}_${scheduleSnapshot.todayKey}_${q}_${todaySlots.joinToString("")}"
-                    deliverOnce(
-                        appCtx = appCtx,
-                        prefs = prefs,
-                        uniqueKey = sig,
-                        title = "${profile.tabName}: Зміна по підгрупі $q",
-                        body = "Оновлено інтервали: ${changedIntervals.take(5).joinToString(", ")}",
-                        kind = "changed",
-                        voiceKey = if (voiceEnabled) "changed" else "",
-                        subqueue = q,
-                        isQuietNow = isQuietNow
-                    )
-                }
+                val sig = "bg_change_${profile.id}_${scheduleSnapshot.todayKey}_${q}_${todaySlots.joinToString("")}"
+                deliverOnce(
+                    appCtx = appCtx,
+                    prefs = prefs,
+                    uniqueKey = sig,
+                    title = "${profile.tabName}: Оновлено графік",
+                    body = "Підчерга $q: оновлено графік відключень",
+                    kind = "changed",
+                    voiceKey = if (voiceEnabled) "changed" else "",
+                    subqueue = q,
+                    isQuietNow = isQuietNow
+                )
             }
             prefs.edit().putString(stateKey, nextJoined).apply()
 
@@ -434,8 +429,6 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 )
             }
 
-            // Формуємо єдину лінію слотів на 96 півгодинних вікон (48 сьогодні + 48 завтра або зелений заповнювач),
-            // щоб коректно бачити переходи через 00:00 (слот 48)
             val combinedSlots = Array(96) { idx ->
                 if (idx < 48) todaySlots[idx] else (tomorrowSlots?.get(idx - 48) ?: "green")
             }
@@ -799,26 +792,6 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 v == "YELLOW" || v.contains("PROBABLY") || v.contains("POSSIBLE") -> "yellow"
                 else -> "green"
             }
-        }
-
-        private fun humanSlotState(st: String): String = when (st) {
-            "red" -> "Актуальне відключення"
-            "planned" -> "Заплановане відключення"
-            "yellow" -> "Можливе відкл./підкл."
-            else -> "Є світло"
-        }
-
-        private fun formatSlotTime(idx: Int): String {
-            val start = idx * 30
-            val end = start + 30
-            return String.format(
-                Locale.US,
-                "%02d:%02d–%02d:%02d",
-                (start / 60) % 24,
-                start % 60,
-                (end / 60) % 24,
-                end % 60
-            )
         }
 
         private fun formatDayKey(cal: Calendar): String {
