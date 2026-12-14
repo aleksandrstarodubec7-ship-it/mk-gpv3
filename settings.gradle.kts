@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "mk-gpv-apk"
+rootProject.name = "mk-gpv3"
 include(":app")
