@@ -29,11 +29,13 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         const val KEY_TG_PRELIMINARY_TITLE = "tg_preliminary_title"
         const val KEY_TG_PRELIMINARY_SLOTS = "tg_preliminary_slots"
         const val KEY_TG_PRELIMINARY_TIME = "tg_preliminary_time"
+        private const val KEY_LAST_CLEANUP_AT = "last_sent_cleanup_at"
 
         private const val OFF_BASE = "https://off.energy.mk.ua"
         private const val OUTAGE_API = "https://www.energy.mk.ua/outage/api/v1/outage"
         private const val TG_CHANNEL_URL = "https://t.me/s/mykolaivoblenergo"
         private const val INTERVAL_MS = 60_000L
+        private const val SENT_RETENTION_MS = 7L * 24L * 60L * 60L * 1000L
 
         private val executor = Executors.newSingleThreadExecutor()
 
@@ -64,24 +66,33 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             am.cancel(pi)
             val triggerAt = System.currentTimeMillis() + delayMs.coerceAtLeast(5_000L)
 
+            val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                am.canScheduleExactAlarms()
+            } else {
+                true
+            }
+
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                if (canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                     val info = AlarmManager.AlarmClockInfo(triggerAt, showPi)
                     am.setAlarmClock(info, pi)
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                } else if (canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
                 } else {
-                    am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                    am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
                 }
-            } catch (_: Exception) {
+            } catch (_: SecurityException) {
                 try {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
                     } else {
                         am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
                     }
                 } catch (_: Exception) {
                 }
+            } catch (_: Exception) {
             }
         }
 
@@ -101,9 +112,27 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             am.cancel(pi)
         }
 
+        private fun cleanupOldSentKeysIfNeeded(prefs: SharedPreferences, nowMs: Long) {
+            val lastCleanup = prefs.getLong(KEY_LAST_CLEANUP_AT, 0L)
+            if (nowMs - lastCleanup < 24L * 60L * 60L * 1000L) return
+
+            val editor = prefs.edit()
+            val allEntries = prefs.all
+            for ((k, v) in allEntries) {
+                if (k.startsWith("sent_") && v is Long && (nowMs - v) > SENT_RETENTION_MS) {
+                    editor.remove(k)
+                }
+            }
+            editor.putLong(KEY_LAST_CLEANUP_AT, nowMs)
+            editor.apply()
+        }
+
         fun performFullCheck(context: Context) {
             val appCtx = context.applicationContext
             val prefs = appCtx.getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
+            val nowMs = System.currentTimeMillis()
+            cleanupOldSentKeysIfNeeded(prefs, nowMs)
+
             val rawCfg = prefs.getString("monitor_config", null) ?: return
             val cfg = try {
                 JSONObject(rawCfg)
@@ -114,6 +143,12 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             if (!cfg.optBoolean("autoRefresh", true)) return
 
             val now = Calendar.getInstance()
+            val quietEnabled = cfg.optBoolean("quietEnabled", false)
+            val quietStart = cfg.optString("quietStart", "22:00")
+            val quietEnd = cfg.optString("quietEnd", "08:00")
+            val voiceEnabled = cfg.optBoolean("voiceEnabled", true)
+            val isQuietNow = quietEnabled && isWithinTimeRange(quietStart, quietEnd, now)
+
             val profiles = extractAddressProfiles(cfg)
             if (profiles.isEmpty()) return
 
@@ -133,7 +168,9 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                         prefs = prefs,
                         profile = profile,
                         scheduleSnapshot = scheduleSnapshot,
-                        now = now
+                        now = now,
+                        isQuietNow = isQuietNow,
+                        voiceEnabled = voiceEnabled
                     )
                 }
 
@@ -142,7 +179,9 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                         appCtx = appCtx,
                         prefs = prefs,
                         profile = profile,
-                        tgForecast = tgForecast
+                        tgForecast = tgForecast,
+                        isQuietNow = isQuietNow,
+                        voiceEnabled = voiceEnabled
                     )
                 }
 
@@ -150,7 +189,9 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     processWorksForProfile(
                         appCtx = appCtx,
                         prefs = prefs,
-                        profile = profile
+                        profile = profile,
+                        isQuietNow = isQuietNow,
+                        voiceEnabled = voiceEnabled
                     )
                 }
             }
@@ -324,7 +365,9 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             prefs: SharedPreferences,
             profile: AddressProfile,
             scheduleSnapshot: ScheduleSnapshot,
-            now: Calendar
+            now: Calendar,
+            isQuietNow: Boolean,
+            voiceEnabled: Boolean
         ) {
             val q = profile.queue
             val todaySlots = scheduleSnapshot.todayByQueue[q] ?: Array(48) { "green" }
@@ -352,7 +395,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                         title = "${profile.tabName}: Зміна по підгрупі $q",
                         body = "Оновлено інтервали: ${changedIntervals.take(5).joinToString(", ")}",
                         kind = "info",
-                        voiceKey = "changed"
+                        voiceKey = if (voiceEnabled) "changed" else "",
+                        isQuietNow = isQuietNow
                     )
                 }
             }
@@ -368,7 +412,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     title = "${profile.tabName}: Графік на завтра ($q)",
                     body = "Оприлюднено офіційний графік відключень на завтра для підчерги $q",
                     kind = "info",
-                    voiceKey = "tomorrow"
+                    voiceKey = if (voiceEnabled) "tomorrow" else "",
+                    isQuietNow = isQuietNow
                 )
             }
 
@@ -409,7 +454,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     title = "${profile.tabName}: Попередження про вимкнення",
                     body = "Підчерга $q: орієнтовне вимкнення о $timeStr (через ~$minsLeft хв)",
                     kind = "off",
-                    voiceKey = "off_${profile.warnOffMins}"
+                    voiceKey = if (voiceEnabled) "off_${profile.warnOffMins}" else "",
+                    isQuietNow = isQuietNow
                 )
             }
 
@@ -422,7 +468,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     title = "${profile.tabName}: Попередження про увімкнення",
                     body = "Підчерга $q: орієнтовне увімкнення о $timeStr (через ~$minsLeft хв)",
                     kind = "on",
-                    voiceKey = "on_${profile.warnOnMins}"
+                    voiceKey = if (voiceEnabled) "on_${profile.warnOnMins}" else "",
+                    isQuietNow = isQuietNow
                 )
             }
         }
@@ -477,7 +524,9 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             appCtx: Context,
             prefs: SharedPreferences,
             profile: AddressProfile,
-            tgForecast: TgForecast
+            tgForecast: TgForecast,
+            isQuietNow: Boolean,
+            voiceEnabled: Boolean
         ) {
             val q = profile.queue
             val escapedQ = Regex.escape(q)
@@ -497,7 +546,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 title = "${profile.tabName}: Прогноз ГПВ з Telegram ($q)",
                 body = "Підчерга $q: $intervalsText",
                 kind = "info",
-                voiceKey = "tomorrow"
+                voiceKey = if (voiceEnabled) "tomorrow" else "",
+                isQuietNow = isQuietNow
             )
         }
 
@@ -528,7 +578,9 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         private fun processWorksForProfile(
             appCtx: Context,
             prefs: SharedPreferences,
-            profile: AddressProfile
+            profile: AddressProfile,
+            isQuietNow: Boolean,
+            voiceEnabled: Boolean
         ) {
             try {
                 val nowSec = System.currentTimeMillis() / 1000L
@@ -567,7 +619,11 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                         "${profile.tabName}: Планові роботи"
                     }
                     val body = "${reason.ifBlank { "Перерва в електропостачанні" }} ($startAt – $finishAt)"
-                    val voiceKey = if (isEmerg) "emergency_work" else "planned_work"
+                    val voiceKey = if (voiceEnabled) {
+                        if (isEmerg) "emergency_work" else "planned_work"
+                    } else {
+                        ""
+                    }
 
                     deliverOnce(
                         appCtx = appCtx,
@@ -576,7 +632,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                         title = title,
                         body = body,
                         kind = "off",
-                        voiceKey = voiceKey
+                        voiceKey = voiceKey,
+                        isQuietNow = isQuietNow
                     )
                 }
             } catch (_: Exception) {
@@ -590,8 +647,10 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             title: String,
             body: String,
             kind: String,
-            voiceKey: String
+            voiceKey: String,
+            isQuietNow: Boolean
         ) {
+            if (isQuietNow) return
             val sentPrefKey = "sent_$uniqueKey"
             if (prefs.contains(sentPrefKey)) return
             prefs.edit().putLong(sentPrefKey, System.currentTimeMillis()).apply()
@@ -665,8 +724,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             return try {
                 conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
-                    connectTimeout = 8_000
-                    readTimeout = 8_000
+                    connectTimeout = 7_000
+                    readTimeout = 7_000
                     setRequestProperty("User-Agent", "Mozilla/5.0 (Android) GPV-Monitor/1.0")
                     setRequestProperty("Accept", "application/json, text/html, */*")
                 }
@@ -688,8 +747,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     doOutput = true
-                    connectTimeout = 8_000
-                    readTimeout = 8_000
+                    connectTimeout = 7_000
+                    readTimeout = 7_000
                     setRequestProperty("Content-Type", "application/json")
                     setRequestProperty("Accept", "application/json")
                     setRequestProperty("User-Agent", "Mozilla/5.0 (Android) GPV-Monitor/1.0")
@@ -714,7 +773,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mk_gpv:alarm_wake")?.apply {
             setReferenceCounted(false)
-            acquire(20_000L)
+            acquire(25_000L)
         }
 
         executor.execute {
