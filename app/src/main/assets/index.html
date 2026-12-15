@@ -892,6 +892,14 @@
           </div>
           <button type="button" class="btn-ghost" id="btnFixBattery">Налаштувати</button>
         </div>
+
+        <div class="toggle-row" id="alarmStatusRow" style="display: none;">
+          <div class="toggle-row-left">
+            <span class="toggle-label-main">⏰ Найближче авто-нагадування</span>
+            <span class="toggle-state-pill on" id="alarmStatusPill">Перевірка...</span>
+          </div>
+          <button type="button" class="btn-ghost" id="btnAllowExactAlarm" style="display: none;">Дозволити</button>
+        </div>
       </div>
       <div id="notifyStatus" style="margin-top: 8px; font-size: 0.82rem; color: var(--muted);"></div>
 
@@ -1100,22 +1108,46 @@
       const pill = document.getElementById("batteryStatusPill");
       const btn = document.getElementById("btnFixBattery");
       const row = document.getElementById("batteryOptRow");
-      if (!pill || !row) return;
-
-      if (!window.AndroidBridge || typeof window.AndroidBridge.isBatteryOptimizationIgnored !== "function") {
-        row.style.display = "none";
-        return;
+      if (pill && row) {
+        if (!window.AndroidBridge || typeof window.AndroidBridge.isBatteryOptimizationIgnored !== "function") {
+          row.style.display = "none";
+        } else {
+          row.style.display = "flex";
+          const ignored = window.AndroidBridge.isBatteryOptimizationIgnored();
+          if (ignored) {
+            pill.textContent = "Необмежено ✓";
+            pill.className = "toggle-state-pill on";
+            if (btn) btn.textContent = "Змінити";
+          } else {
+            pill.textContent = "Є обмеження (може глушити фон)";
+            pill.className = "toggle-state-pill warn";
+            if (btn) btn.textContent = "Вимкнути обмеження";
+          }
+        }
       }
-      row.style.display = "flex";
-      const ignored = window.AndroidBridge.isBatteryOptimizationIgnored();
-      if (ignored) {
-        pill.textContent = "Необмежено ✓";
-        pill.className = "toggle-state-pill on";
-        if (btn) btn.textContent = "Змінити";
-      } else {
-        pill.textContent = "Є обмеження (може глушити фон)";
-        pill.className = "toggle-state-pill warn";
-        if (btn) btn.textContent = "Вимкнути обмеження";
+
+      const alarmRow = document.getElementById("alarmStatusRow");
+      const alarmPill = document.getElementById("alarmStatusPill");
+      const alarmBtn = document.getElementById("btnAllowExactAlarm");
+      if (alarmRow && alarmPill) {
+        if (window.AndroidBridge && typeof window.AndroidBridge.getNextAlarmStatus === "function") {
+          alarmRow.style.display = "flex";
+          const canExact = typeof window.AndroidBridge.canScheduleExactAlarms === "function"
+            ? window.AndroidBridge.canScheduleExactAlarms()
+            : true;
+          if (!canExact) {
+            alarmPill.textContent = "Потрібен дозвіл точних будильників";
+            alarmPill.className = "toggle-state-pill warn";
+            if (alarmBtn) alarmBtn.style.display = "inline-block";
+          } else {
+            const info = window.AndroidBridge.getNextAlarmStatus() || "Очікує розрахунку...";
+            alarmPill.textContent = info;
+            alarmPill.className = "toggle-state-pill on";
+            if (alarmBtn) alarmBtn.style.display = "none";
+          }
+        } else {
+          alarmRow.style.display = "none";
+        }
       }
     };
 
@@ -1209,6 +1241,22 @@
       };
       if (window.AndroidBridge && typeof window.AndroidBridge.saveMonitorConfig === "function") {
         window.AndroidBridge.saveMonitorConfig(JSON.stringify(payload));
+      }
+    }
+
+    function pushScheduleToNativeAlarms(data) {
+      if (!data || !data.today) return;
+      if (window.AndroidBridge && typeof window.AndroidBridge.syncScheduleFromWeb === "function") {
+        const tm = extractTomorrowBlock(data);
+        const hasTm = Boolean(tm && Object.keys(tm).length > 0);
+        window.AndroidBridge.syncScheduleFromWeb(
+          JSON.stringify(data.today),
+          hasTm ? JSON.stringify(tm) : "",
+          hasTm
+        );
+        setTimeout(() => {
+          if (window.refreshBatteryStatusUi) window.refreshBatteryStatusUi();
+        }, 700);
       }
     }
 
@@ -1585,6 +1633,7 @@
       if (entry && entry.data) {
         scheduleData = entry.data;
         isOfflineMode = true;
+        pushScheduleToNativeAlarms(scheduleData);
         return true;
       }
 
@@ -1595,6 +1644,7 @@
           tomorrow: null
         };
         isOfflineMode = true;
+        pushScheduleToNativeAlarms(scheduleData);
         return true;
       }
       return false;
@@ -2242,6 +2292,9 @@
         fullMap[selectedQueue] = { data: scheduleData, savedAt: nowIso };
         saveJsonStorage(STORAGE_KEYS.fullScheduleMap, fullMap);
 
+        // Одразу передаємо точні слоти в Android для миттєвого планування будильників
+        pushScheduleToNativeAlarms(scheduleData);
+
         const nextSlots = (scheduleData.today && scheduleData.today[selectedQueue])
           ? scheduleData.today[selectedQueue].map(normalizeState)
           : Array(48).fill("green");
@@ -2723,6 +2776,12 @@
     document.getElementById("btnFixBattery").onclick = () => {
       if (window.AndroidBridge && typeof window.AndroidBridge.requestIgnoreBatteryOptimization === "function") {
         window.AndroidBridge.requestIgnoreBatteryOptimization();
+      }
+    };
+
+    document.getElementById("btnAllowExactAlarm").onclick = () => {
+      if (window.AndroidBridge && typeof window.AndroidBridge.requestExactAlarmPermission === "function") {
+        window.AndroidBridge.requestExactAlarmPermission();
       }
     };
 
