@@ -19,8 +19,10 @@ import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import com.mk.gpv.MinuteCheckReceiver
 import org.json.JSONObject
 import java.util.Calendar
+import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicInteger
 
 class GpvFirebaseMessagingService : FirebaseMessagingService() {
@@ -45,18 +47,29 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
         val voiceKey = remoteMessage.data["voiceKey"] ?: remoteMessage.data["voice_key"] ?: kind
         val subqueue = remoteMessage.data["subqueue"] ?: ""
 
+        if (!shouldDeliverPushForConfig(applicationContext, kind, subqueue)) {
+            return
+        }
+
         handleIncomingAlert(applicationContext, title, body, kind, voiceKey, subqueue)
+
+        if (kind == "changed" || kind == "schedule_change" || kind == "tomorrow" || kind == "forecast" || kind == "tg_live") {
+            MinuteCheckReceiver.refreshFromPushAsync(applicationContext)
+        }
     }
 
     companion object {
-        const val CHANNEL_VOICE_ID = "gpv_voice_alerts_v5"
-        const val CHANNEL_SOUND_ID = "gpv_sound_alerts_v5"
-        const val CHANNEL_SILENT_ID = "gpv_silent_alerts_v5"
+        const val ACTION_ALERT_SAVED = "ua.mk.gpv.obl.ACTION_ALERT_SAVED"
+
+        const val CHANNEL_VOICE_ID = "gpv_voice_alerts_v6"
+        const val CHANNEL_SOUND_ID = "gpv_sound_alerts_v6"
+        const val CHANNEL_TEXT_WAKE_ID = "gpv_text_wake_v6"
+        const val CHANNEL_SILENT_ID = "gpv_silent_alerts_v6"
 
         private const val PREFS_NAME = "gpv_prefs"
         private const val KEY_CONFIG_JSON = "monitor_config"
         private const val DEDUP_PREFS_NAME = "gpv_push_dedup"
-        private const val DEDUP_WINDOW_MS = 12 * 60 * 1000L
+        private const val DEDUP_WINDOW_MS = 10 * 60 * 1000L
 
         private val mainHandler = Handler(Looper.getMainLooper())
         private val notifIdCounter = AtomicInteger(1000)
@@ -92,17 +105,12 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             return (h.coerceIn(0, 23) * 60) + m.coerceIn(0, 59)
         }
 
-        fun isQuietTimeNow(context: Context): Boolean {
-            val cfg = readConfig(context) ?: return false
-            if (!cfg.optBoolean("quietEnabled", false)) return false
-
-            val startMins = parseMinutes(cfg.optString("quietStart", "22:00"), 22 * 60)
-            val endMins = parseMinutes(cfg.optString("quietEnd", "08:00"), 8 * 60)
+        private fun isNowInRange(startStr: String, endStr: String): Boolean {
+            val startMins = parseMinutes(startStr, 0)
+            val endMins = parseMinutes(endStr, 0)
             if (startMins == endMins) return true
-
-            val cal = Calendar.getInstance()
+            val cal = Calendar.getInstance(TimeZone.getTimeZone("Europe/Kyiv"))
             val curMins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-
             return if (startMins < endMins) {
                 curMins in startMins..endMins
             } else {
@@ -110,9 +118,59 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             }
         }
 
-        fun isVoiceEnabled(context: Context): Boolean {
-            val cfg = readConfig(context)
-            return cfg?.optBoolean("voiceEnabled", true) ?: true
+        private fun shouldDeliverPushForConfig(context: Context, kind: String, subqueue: String): Boolean {
+            val cfg = readConfig(context) ?: return true
+            val lowerKind = kind.lowercase().trim()
+
+            // Якщо це прогноз чи оперативні зміни з ТГ — перевіряємо експериментальний тумблер
+            if (lowerKind == "forecast" || lowerKind == "tg_live" || lowerKind == "tg_tomorrow") {
+                if (!cfg.optBoolean("tgExperimentalOverlay", true)) {
+                    return false
+                }
+            }
+
+            val arr = cfg.optJSONArray("addresses") ?: return true
+            if (arr.length() == 0) return true
+
+            val cleanSq = subqueue.trim()
+            var anyActiveTab = false
+            var matchedActiveTab = false
+
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                if (!item.optBoolean("tabEnabled", true)) continue
+                if (item.optBoolean("useInterval", false)) {
+                    val s = item.optString("intervalStart", "08:30")
+                    val e = item.optString("intervalEnd", "17:30")
+                    if (!isNowInRange(s, e)) continue
+                }
+                anyActiveTab = true
+                val gpv = item.optString("gpv", "").trim()
+                if (cleanSq.isEmpty() || gpv == cleanSq) {
+                    matchedActiveTab = true
+                    break
+                }
+            }
+
+            return if (cleanSq.isNotEmpty()) matchedActiveTab else anyActiveTab
+        }
+
+        fun isQuietTimeNow(context: Context): Boolean {
+            val cfg = readConfig(context) ?: return false
+            if (!cfg.optBoolean("quietEnabled", false)) return false
+            val startStr = cfg.optString("quietStart", "22:00")
+            val endStr = cfg.optString("quietEnd", "08:00")
+            return isNowInRange(startStr, endStr)
+        }
+
+        // Повертає "text", "sound" або "voice"
+        fun getAlertMode(context: Context): String {
+            val cfg = readConfig(context) ?: return "voice"
+            val explicit = cfg.optString("alertMode", "").trim().lowercase()
+            if (explicit == "text" || explicit == "sound" || explicit == "voice") {
+                return explicit
+            }
+            return if (cfg.optBoolean("voiceEnabled", true)) "voice" else "sound"
         }
 
         private fun isDuplicateMessage(context: Context, kind: String, subqueue: String, body: String): Boolean {
@@ -120,15 +178,20 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                 val prefs = context.applicationContext.getSharedPreferences(DEDUP_PREFS_NAME, Context.MODE_PRIVATE)
                 val now = System.currentTimeMillis()
                 val sig = "${kind.trim().lowercase()}|${subqueue.trim().lowercase()}|${body.trim().hashCode()}"
-                val prevSig = prefs.getString("last_sig", null)
-                val prevAt = prefs.getLong("last_at", 0L)
-                if (sig == prevSig && (now - prevAt) < DEDUP_WINDOW_MS) {
+                val prevAt = prefs.getLong("sig_$sig", 0L)
+                if (prevAt > 0L && (now - prevAt) < DEDUP_WINDOW_MS) {
                     return true
                 }
-                prefs.edit()
-                    .putString("last_sig", sig)
-                    .putLong("last_at", now)
-                    .apply()
+                val editor = prefs.edit().putLong("sig_$sig", now)
+                // Прибираємо старі записи раз на деякий час
+                if (prefs.all.size > 40) {
+                    for ((k, v) in prefs.all) {
+                        if (v is Long && (now - v) > DEDUP_WINDOW_MS) {
+                            editor.remove(k)
+                        }
+                    }
+                }
+                editor.apply()
                 false
             } catch (_: Exception) {
                 false
@@ -146,14 +209,14 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                     "mk_gpv_obl:screen_wake_lock"
                 )
                 wl.setReferenceCounted(false)
-                wl.acquire(5_000L)
+                wl.acquire(1_800L)
             } catch (_: Exception) {
             }
         }
 
         private fun vibrateAlert(context: Context) {
             try {
-                val pattern = longArrayOf(0, 400, 200, 400)
+                val pattern = longArrayOf(0, 350, 180, 350)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val vm = context.applicationContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
                     vm?.defaultVibrator?.vibrate(VibrationEffect.createWaveform(pattern, -1))
@@ -181,13 +244,28 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                     "ГПВ Тихий режим (тільки текст)",
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
-                    description = "Сповіщення без звуку, без вібрації та без голосу"
+                    description = "Сповіщення під час сну без звуку, вібрації та пробудження екрану"
                     enableVibration(false)
                     vibrationPattern = null
                     setSound(null, null)
                     lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
                 }
                 manager.createNotificationChannel(silentChannel)
+            }
+
+            if (manager.getNotificationChannel(CHANNEL_TEXT_WAKE_ID) == null) {
+                val textWakeChannel = NotificationChannel(
+                    CHANNEL_TEXT_WAKE_ID,
+                    "ГПВ Текстові сповіщення",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Текстові сповіщення з підсвіткою екрану без звуку"
+                    enableVibration(false)
+                    vibrationPattern = null
+                    setSound(null, null)
+                    lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+                }
+                manager.createNotificationChannel(textWakeChannel)
             }
 
             if (manager.getNotificationChannel(CHANNEL_VOICE_ID) == null) {
@@ -198,7 +276,7 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                 ).apply {
                     description = context.getString(R.string.channel_alerts_desc)
                     enableVibration(true)
-                    vibrationPattern = longArrayOf(0, 400, 200, 400)
+                    vibrationPattern = longArrayOf(0, 350, 180, 350)
                     setSound(null, null)
                     lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
                 }
@@ -244,8 +322,8 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                 raw.contains("emerg") -> R.raw.voice_emergency_work
                 raw.contains("plan") -> R.raw.voice_planned_work
                 raw.contains("work_upd") || raw.contains("work") -> R.raw.voice_work_updated
-                raw.contains("tomorr") -> R.raw.voice_tomorrow_added
-                raw.contains("chang") -> R.raw.voice_schedule_changed
+                raw.contains("tomorr") || raw.contains("forecast") -> R.raw.voice_tomorrow_added
+                raw.contains("chang") || raw.contains("tg_live") -> R.raw.voice_schedule_changed
                 else -> R.raw.voice_schedule_changed
             }
         }
@@ -307,8 +385,6 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
 
                     val mp = MediaPlayer().apply {
                         setAudioAttributes(attrs)
-                        @Suppress("DEPRECATION")
-                        setAudioStreamType(AudioManager.STREAM_NOTIFICATION)
                         val afd = appCtx.resources.openRawResourceFd(resId) ?: run {
                             releaseVoiceWakeLock()
                             return@post
@@ -360,29 +436,40 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             voiceKey: String = "info",
             subqueue: String = ""
         ) {
-            if (isDuplicateMessage(context, kind, subqueue, body)) {
+            val appCtx = context.applicationContext
+            if (isDuplicateMessage(appCtx, kind, subqueue, body)) {
                 return
             }
 
-            ensureChannels(context)
+            // Завжди записуємо у щоденний нативний журнал (навіть у тихому режимі або закритому додатку)
+            GpvChangelogStore.addEntry(appCtx, title, body, kind)
+            try {
+                appCtx.sendBroadcast(Intent(ACTION_ALERT_SAVED).setPackage(appCtx.packageName))
+            } catch (_: Exception) {
+            }
 
-            val quiet = isQuietTimeNow(context)
-            val voiceOn = isVoiceEnabled(context)
+            ensureChannels(appCtx)
 
-            val launchIntent = Intent(context, com.mk.gpv.MainActivity::class.java).apply {
+            val quiet = isQuietTimeNow(appCtx)
+            val mode = getAlertMode(appCtx)
+
+            val launchIntent = Intent(appCtx, com.mk.gpv.MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
             val notifId = nextNotifId()
             val pendingIntent = PendingIntent.getActivity(
-                context,
+                appCtx,
                 notifId,
                 launchIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
+            val manager = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+            // Тихий режим: тільки текст, без звуку, вібрації та пробудження екрану
             if (quiet) {
                 stopActiveAudio()
-                val silentNotif = NotificationCompat.Builder(context, CHANNEL_SILENT_ID)
+                val silentNotif = NotificationCompat.Builder(appCtx, CHANNEL_SILENT_ID)
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
                     .setContentTitle(title)
                     .setContentText(body)
@@ -395,52 +482,72 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                     .setContentIntent(pendingIntent)
                     .build()
 
-                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 manager.notify(notifId, silentNotif)
                 return
             }
 
-            wakeScreenBriefly(context)
-            vibrateAlert(context)
+            // Поза тихим режимом — коротко підсвічуємо екран (~1.5 сек)
+            wakeScreenBriefly(appCtx)
 
-            if (voiceOn) {
-                val voiceNotif = NotificationCompat.Builder(context, CHANNEL_VOICE_ID)
-                    .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                    .setContentTitle(title)
-                    .setContentText(body)
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                    .setPriority(NotificationCompat.PRIORITY_MAX)
-                    .setCategory(NotificationCompat.CATEGORY_ALARM)
-                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                    .setSound(null)
-                    .setVibrate(longArrayOf(0, 400, 200, 400))
-                    .setAutoCancel(true)
-                    .setContentIntent(pendingIntent)
-                    .build()
+            when (mode) {
+                "text" -> {
+                    stopActiveAudio()
+                    val textNotif = NotificationCompat.Builder(appCtx, CHANNEL_TEXT_WAKE_ID)
+                        .setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle(title)
+                        .setContentText(body)
+                        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                        .setSound(null)
+                        .setVibrate(null)
+                        .setAutoCancel(true)
+                        .setContentIntent(pendingIntent)
+                        .build()
 
-                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                manager.notify(notifId, voiceNotif)
+                    manager.notify(notifId, textNotif)
+                }
 
-                val keyToPlay = if (voiceKey.isNotBlank()) voiceKey else kind
-                playVoiceTrack(context, keyToPlay)
-            } else {
-                stopActiveAudio()
-                val defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                val soundNotif = NotificationCompat.Builder(context, CHANNEL_SOUND_ID)
-                    .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                    .setContentTitle(title)
-                    .setContentText(body)
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                    .setSound(defaultSoundUri)
-                    .setVibrate(longArrayOf(0, 300, 150, 300))
-                    .setAutoCancel(true)
-                    .setContentIntent(pendingIntent)
-                    .build()
+                "voice" -> {
+                    vibrateAlert(appCtx)
+                    val voiceNotif = NotificationCompat.Builder(appCtx, CHANNEL_VOICE_ID)
+                        .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                        .setContentTitle(title)
+                        .setContentText(body)
+                        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                        .setPriority(NotificationCompat.PRIORITY_MAX)
+                        .setCategory(NotificationCompat.CATEGORY_ALARM)
+                        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                        .setSound(null)
+                        .setVibrate(longArrayOf(0, 350, 180, 350))
+                        .setAutoCancel(true)
+                        .setContentIntent(pendingIntent)
+                        .build()
 
-                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                manager.notify(notifId, soundNotif)
+                    manager.notify(notifId, voiceNotif)
+                    val keyToPlay = if (voiceKey.isNotBlank()) voiceKey else kind
+                    playVoiceTrack(appCtx, keyToPlay)
+                }
+
+                else -> { // "sound"
+                    stopActiveAudio()
+                    vibrateAlert(appCtx)
+                    val defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                    val soundNotif = NotificationCompat.Builder(appCtx, CHANNEL_SOUND_ID)
+                        .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                        .setContentTitle(title)
+                        .setContentText(body)
+                        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                        .setSound(defaultSoundUri)
+                        .setVibrate(longArrayOf(0, 300, 150, 300))
+                        .setAutoCancel(true)
+                        .setContentIntent(pendingIntent)
+                        .build()
+
+                    manager.notify(notifId, soundNotif)
+                }
             }
         }
     }
