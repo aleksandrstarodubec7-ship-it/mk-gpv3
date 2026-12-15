@@ -265,7 +265,45 @@ class MainActivity : AppCompatActivity() {
             bgExecutor.execute {
                 try {
                     MinuteCheckReceiver.performFullCheck(applicationContext)
+                    if (::webView.isInitialized) {
+                        runOnUiThread {
+                            webView.evaluateJavascript(
+                                "if(window.refreshBatteryStatusUi){window.refreshBatteryStatusUi();}",
+                                null
+                            )
+                        }
+                    }
                 } catch (_: Exception) {
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun syncScheduleFromWeb(todayJson: String, tomorrowJson: String, hasTomorrow: Boolean) {
+            MinuteCheckReceiver.syncScheduleFromWeb(applicationContext, todayJson, tomorrowJson, hasTomorrow)
+        }
+
+        @JavascriptInterface
+        fun getNextAlarmStatus(): String {
+            return MinuteCheckReceiver.getNextAlarmInfo(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun canScheduleExactAlarms(): Boolean {
+            return MinuteCheckReceiver.canScheduleExactAlarms(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun requestExactAlarmPermission() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runOnUiThread {
+                    try {
+                        val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                            data = Uri.parse("package:$packageName")
+                        }
+                        startActivity(intent)
+                    } catch (_: Exception) {
+                    }
                 }
             }
         }
@@ -346,7 +384,6 @@ class MainActivity : AppCompatActivity() {
                 tomorrowCal.get(Calendar.MONTH) + 1
             )
 
-            // Строго перевіряємо, що прогноз саме на ЗАВТРА (після 00:00 обнуляється)
             if (!isTomorrow || savedDate.isBlank() || savedDate != expectedTomorrowDdMm) {
                 prefs.edit()
                     .putBoolean(MinuteCheckReceiver.KEY_TG_PRELIMINARY_IS_TOMORROW, false)
