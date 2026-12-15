@@ -242,6 +242,10 @@
       background: var(--card-2);
       border: 1px solid var(--border);
     }
+    .toggle-row.col {
+      flex-direction: column;
+      align-items: stretch;
+    }
     .toggle-row-left {
       display: flex;
       align-items: center;
@@ -252,6 +256,11 @@
       font-size: 0.9rem;
       font-weight: 600;
       color: var(--text);
+    }
+    .toggle-hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.35;
     }
     .toggle-state-pill {
       font-size: 0.74rem;
@@ -269,11 +278,39 @@
       color: #fca5a5;
       border: 1px solid rgba(220, 38, 38, 0.45);
     }
+    .toggle-state-pill.warn {
+      background: rgba(234, 179, 8, 0.2);
+      color: #fde047;
+      border: 1px solid rgba(234, 179, 8, 0.45);
+    }
     .inline-select {
       height: 34px;
       padding: 0 10px;
       font-size: 0.85rem;
       font-weight: 700;
+    }
+    .mode-pills {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+    }
+    .mode-pill-btn {
+      height: auto;
+      min-height: 40px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.84rem;
+      font-weight: 700;
+      text-align: center;
+    }
+    .mode-pill-btn.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
     }
 
     .browser-tabs-bar {
@@ -517,6 +554,17 @@
       display: none;
     }
     .tg-forecast-box.show { display: block; }
+    .tg-live-box {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(234, 179, 8, 0.14);
+      border: 1px solid rgba(234, 179, 8, 0.45);
+      font-size: 0.83rem;
+      color: #fef08a;
+      display: none;
+    }
+    .tg-live-box.show { display: block; }
     .settings-panel { display: none; }
     .settings-panel.open { display: block; }
     .settings-grid { display: flex; flex-direction: column; gap: 10px; }
@@ -660,6 +708,7 @@
           <button class="btn-share-highlight" id="btnShareSchedule">📤 Поділитися графіком</button>
         </div>
         <div class="slots-grid" id="slotsGrid"></div>
+        <div class="tg-live-box" id="tgLiveBox"></div>
         <div class="tg-forecast-box" id="tgForecastBox"></div>
         <div class="legend">
           <span><i class="dot g"></i> Світло є</span>
@@ -671,7 +720,7 @@
 
       <div class="card" id="changelogCard">
         <div class="card-top">
-          <div class="card-title">📋 Журнал змін та подій</div>
+          <div class="card-title">📋 Журнал змін та подій (за сьогодні)</div>
           <button class="btn-ghost" id="btnClearLog">Очистити</button>
         </div>
         <div class="log-list" id="changelogList">
@@ -796,14 +845,16 @@
       </div>
 
       <div class="settings-grid">
-        <div class="toggle-row">
-          <div class="toggle-row-left">
-            <span class="toggle-label-main">🗣 Голосові повідомлення</span>
+        <div class="toggle-row col">
+          <div class="toggle-row-left" style="justify-content: space-between; width: 100%;">
+            <span class="toggle-label-main">🔊 Тип сповіщень (текст приходить завжди)</span>
           </div>
-          <label class="toggle-switch">
-            <input type="checkbox" id="optVoiceEnabled" checked />
-            <span class="toggle-slider"></span>
-          </label>
+          <div class="mode-pills" id="alertModePills">
+            <button type="button" class="mode-pill-btn" data-mode="text">📝 Тільки текст</button>
+            <button type="button" class="mode-pill-btn" data-mode="sound">🔔 Текст + сигнал</button>
+            <button type="button" class="mode-pill-btn active" data-mode="voice">🗣 Текст + голос</button>
+          </div>
+          <div class="toggle-hint">Попередження за 10/15/30/60 хв працюють у будь-якому обраному режимі (навіть без голосу).</div>
         </div>
 
         <div class="toggle-row">
@@ -815,11 +866,31 @@
               <span>до</span>
               <input type="time" id="inpQuietEnd" value="08:00" />
             </div>
+            <div class="toggle-hint" style="width: 100%;">У тихі години приходять лише текстові сповіщення без звуку, вібрації та пробудження екрану.</div>
           </div>
           <label class="toggle-switch">
             <input type="checkbox" id="optQuietEnabled" />
             <span class="toggle-slider"></span>
           </label>
+        </div>
+
+        <div class="toggle-row">
+          <div class="toggle-row-left" style="flex: 1;">
+            <span class="toggle-label-main">🧪 Накладання прогнозів та змін з Telegram @mk_energy_ua (експериментально)</span>
+            <div class="toggle-hint">Малює прогноз на завтра з Telegram до виходу на офіційному сайті та накладає оперативні зміни по підгрупах на сьогодні.</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="optTgExperimentalOverlay" checked />
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="toggle-row" id="batteryOptRow">
+          <div class="toggle-row-left">
+            <span class="toggle-label-main">🔋 Фонова робота (Samsung / батарея)</span>
+            <span class="toggle-state-pill warn" id="batteryStatusPill">Перевірка...</span>
+          </div>
+          <button type="button" class="btn-ghost" id="btnFixBattery">Налаштувати</button>
         </div>
       </div>
       <div id="notifyStatus" style="margin-top: 8px; font-size: 0.82rem; color: var(--muted);"></div>
@@ -877,6 +948,7 @@
     };
 
     let settings = loadSettings();
+    let draftAlertMode = settings.alertMode || "voice";
     let savedAddresses = loadSavedAddresses();
     let activeAddressId = localStorage.getItem(STORAGE_KEYS.activeAddrId) || (savedAddresses[0] ? savedAddresses[0].id : "");
     let modalMode = "new";
@@ -886,6 +958,7 @@
     let selectedQueue = localStorage.getItem(STORAGE_KEYS.queue) || "4.1";
     let scheduleData = null;
     let tgForecastData = null;
+    let tgLiveOverrideData = null;
     let isOfflineMode = false;
     let changedSlotIndices = new Set();
     let activeDay = "today";
@@ -918,15 +991,26 @@
 
     function loadSettings() {
       const saved = loadJsonStorage(STORAGE_KEYS.settings, {});
+      let mode = saved.alertMode;
+      if (mode !== "text" && mode !== "sound" && mode !== "voice") {
+        mode = saved.voiceEnabled === false ? "sound" : "voice";
+      }
       return Object.assign(
         {
-          voiceEnabled: true,
+          alertMode: mode,
+          voiceEnabled: mode === "voice",
           quietEnabled: false,
           quietStart: "22:00",
-          quietEnd: "08:00"
+          quietEnd: "08:00",
+          tgExperimentalOverlay: true
         },
         saved,
-        { autoRefresh: true }
+        {
+          alertMode: mode,
+          voiceEnabled: mode === "voice",
+          tgExperimentalOverlay: saved.tgExperimentalOverlay !== false,
+          autoRefresh: true
+        }
       );
     }
 
@@ -996,18 +1080,58 @@
     }
 
     function loadChangelog() {
+      if (window.AndroidBridge && typeof window.AndroidBridge.getChangelog === "function") {
+        try {
+          const raw = window.AndroidBridge.getChangelog();
+          const parsed = raw ? JSON.parse(raw) : [];
+          if (Array.isArray(parsed)) return parsed;
+        } catch (_) {}
+      }
       const arr = loadJsonStorage(STORAGE_KEYS.changelog, []);
       return Array.isArray(arr) ? arr : [];
     }
 
-    function addChangelogEntry(title, body) {
+    window.syncNativeChangelog = function () {
+      changelogEntries = loadChangelog();
+      renderChangelog();
+    };
+
+    window.refreshBatteryStatusUi = function () {
+      const pill = document.getElementById("batteryStatusPill");
+      const btn = document.getElementById("btnFixBattery");
+      const row = document.getElementById("batteryOptRow");
+      if (!pill || !row) return;
+
+      if (!window.AndroidBridge || typeof window.AndroidBridge.isBatteryOptimizationIgnored !== "function") {
+        row.style.display = "none";
+        return;
+      }
+      row.style.display = "flex";
+      const ignored = window.AndroidBridge.isBatteryOptimizationIgnored();
+      if (ignored) {
+        pill.textContent = "Необмежено ✓";
+        pill.className = "toggle-state-pill on";
+        if (btn) btn.textContent = "Змінити";
+      } else {
+        pill.textContent = "Є обмеження (може глушити фон)";
+        pill.className = "toggle-state-pill warn";
+        if (btn) btn.textContent = "Вимкнути обмеження";
+      }
+    };
+
+    function addChangelogEntry(title, body, kind = "info") {
+      if (window.AndroidBridge && typeof window.AndroidBridge.addChangelogEntry === "function") {
+        window.AndroidBridge.addChangelogEntry(title, body, kind);
+        window.syncNativeChangelog();
+        return;
+      }
       const now = new Date();
       const pad = (n) => String(n).padStart(2, "0");
       const stamp = `${pad(now.getHours())}:${pad(now.getMinutes())} • ${pad(now.getDate())}.${pad(now.getMonth() + 1)}`;
       if (changelogEntries.length > 0 && changelogEntries[0].title === title && changelogEntries[0].body === body) {
         return;
       }
-      changelogEntries = [{ time: stamp, title, body }, ...changelogEntries].slice(0, 40);
+      changelogEntries = [{ time: stamp, title, body }, ...changelogEntries].slice(0, 60);
       saveJsonStorage(STORAGE_KEYS.changelog, changelogEntries);
       renderChangelog();
     }
@@ -1016,7 +1140,7 @@
       const el = document.getElementById("changelogList");
       if (!el) return;
       if (!changelogEntries.length) {
-        el.innerHTML = `<div style="font-size: 0.85rem; color: var(--muted);">Поки що змін не зафіксовано.</div>`;
+        el.innerHTML = `<div style="font-size: 0.85rem; color: var(--muted);">Сьогодні змін поки не зафіксовано.</div>`;
         return;
       }
       el.innerHTML = changelogEntries
@@ -1024,10 +1148,10 @@
           (item) => `
           <div class="log-item">
             <div class="log-item-top">
-              <span class="log-title">${item.title}</span>
-              <span class="log-time">${item.time}</span>
+              <span class="log-title">${item.title || "Сповіщення"}</span>
+              <span class="log-time">${item.time || ""}</span>
             </div>
-            <div class="log-body">${item.body}</div>
+            <div class="log-body">${item.body || ""}</div>
           </div>
         `
         )
@@ -1060,11 +1184,6 @@
       return true;
     }
 
-    function isQuietTimeNow() {
-      if (!settings.quietEnabled) return false;
-      return isWithinTimeRange(settings.quietStart || "22:00", settings.quietEnd || "08:00", new Date());
-    }
-
     function syncConfigToAndroid() {
       const curAddr = getCurrentAddressTab();
       const payload = {
@@ -1076,7 +1195,9 @@
         house: curAddr ? curAddr.house : "",
         addrLabel: curAddr ? curAddr.tabName : "",
         autoRefresh: true,
-        voiceEnabled: Boolean(settings.voiceEnabled),
+        alertMode: settings.alertMode || "voice",
+        voiceEnabled: settings.alertMode === "voice",
+        tgExperimentalOverlay: settings.tgExperimentalOverlay !== false,
         warnOffEnabled: curAddr ? Boolean(curAddr.warnOffEnabled) : true,
         warnOffMins: curAddr ? (Number(curAddr.warnOffMins) || 15) : 15,
         warnOnEnabled: curAddr ? Boolean(curAddr.warnOnEnabled) : true,
@@ -1092,19 +1213,44 @@
     }
 
     function loadTelegramForecastFromBridge() {
+      tgForecastData = null;
+      tgLiveOverrideData = null;
+
+      if (settings.tgExperimentalOverlay === false) {
+        return null;
+      }
+
+      if (window.AndroidBridge && typeof window.AndroidBridge.getTelegramLiveOverrides === "function") {
+        try {
+          const liveRaw = window.AndroidBridge.getTelegramLiveOverrides();
+          if (liveRaw) {
+            const parsedLive = JSON.parse(liveRaw);
+            const qEntry = parsedLive?.byQueue?.[selectedQueue];
+            if (qEntry && Array.isArray(qEntry.slots) && qEntry.slots.length === 48) {
+              tgLiveOverrideData = {
+                snippet: qEntry.snippet || "",
+                slots: qEntry.slots.map((x) => (x ? normalizeState(x) : null))
+              };
+            }
+          }
+        } catch (_) {}
+      }
+
       if (!window.AndroidBridge || typeof window.AndroidBridge.getPreliminaryTelegramSchedule !== "function") {
-        tgForecastData = null;
         return null;
       }
       try {
         const raw = window.AndroidBridge.getPreliminaryTelegramSchedule();
-        if (!raw) {
-          tgForecastData = null;
-          return null;
-        }
+        if (!raw) return null;
         const parsed = JSON.parse(raw);
         let slotsArr = null;
-        if (parsed && parsed.slots) {
+        if (parsed && parsed.slotsMap) {
+          const mapObj = typeof parsed.slotsMap === "string" ? JSON.parse(parsed.slotsMap) : parsed.slotsMap;
+          if (mapObj && Array.isArray(mapObj[selectedQueue]) && mapObj[selectedQueue].length === 48) {
+            slotsArr = mapObj[selectedQueue].map(normalizeState);
+          }
+        }
+        if (!slotsArr && parsed && parsed.slots) {
           const sList = typeof parsed.slots === "string" ? JSON.parse(parsed.slots) : parsed.slots;
           if (Array.isArray(sList) && sList.length === 48) {
             slotsArr = sList.map(normalizeState);
@@ -1123,14 +1269,13 @@
           return tgForecastData;
         }
       } catch (_) {}
-      tgForecastData = null;
       return null;
     }
 
     function parseForecastTextForQueue(text, q) {
       const slots = Array(48).fill("green");
       const escapedQ = String(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const reLine = new RegExp(`(?:^|[\\n\\r,;•|])\\s*(?:підчерга|черга)?\\s*${escapedQ}\\s*[–—:-]\\s*([^\\n\\r]+)`, "i");
+      const reLine = new RegExp(`(?:^|[\\n\\r,;•|])\\s*(?:підчерга|черга)?\\s*${escapedQ}\\s*[–—:-]\\s*([^\\n\\r;]+)`, "i");
       const mLine = String(text || "").match(reLine);
       if (!mLine) return slots;
       const reInt = /(\d{1,2}):(\d{2})\s*[–—-]\s*(\d{1,2}):(\d{2})/g;
@@ -1154,6 +1299,16 @@
       return slots;
     }
 
+    function renderAlertModePills() {
+      document.querySelectorAll("#alertModePills .mode-pill-btn").forEach((btn) => {
+        if (btn.getAttribute("data-mode") === draftAlertMode) {
+          btn.classList.add("active");
+        } else {
+          btn.classList.remove("active");
+        }
+      });
+    }
+
     function setSettingsViewMode(isSettingsOpen) {
       const mainView = document.getElementById("mainScheduleView");
       const settingsPanel = document.getElementById("settingsPanel");
@@ -1163,6 +1318,7 @@
         mainView.style.display = "none";
         settingsPanel.classList.add("open");
         gearBtn.style.display = "none";
+        window.refreshBatteryStatusUi();
         window.scrollTo({ top: 0, behavior: "smooth" });
       } else {
         settingsPanel.classList.remove("open");
@@ -1184,12 +1340,14 @@
 
       btnCloseX.style.display = savedAddresses.length > 0 ? "inline-flex" : "none";
 
-      document.getElementById("optVoiceEnabled").checked = settings.voiceEnabled !== false;
+      draftAlertMode = settings.alertMode || "voice";
+      renderAlertModePills();
       document.getElementById("optQuietEnabled").checked = Boolean(settings.quietEnabled);
       document.getElementById("inpQuietStart").value = settings.quietStart || "22:00";
       document.getElementById("inpQuietEnd").value = settings.quietEnd || "08:00";
       document.getElementById("inpQuietStart").disabled = !settings.quietEnabled;
       document.getElementById("inpQuietEnd").disabled = !settings.quietEnabled;
+      document.getElementById("optTgExperimentalOverlay").checked = settings.tgExperimentalOverlay !== false;
 
       selFilii.value = "";
       selNs.innerHTML = `<option value="">Спочатку оберіть дільницю</option>`;
@@ -1279,8 +1437,7 @@
     }
 
     async function showSystemNotification(title, body, tag, kind = "info", voiceKey = "") {
-      if (isQuietTimeNow()) return false;
-      const finalVoiceKey = settings.voiceEnabled ? voiceKey : "";
+      const finalVoiceKey = settings.alertMode === "voice" ? voiceKey : "";
       if (window.AndroidBridge && typeof window.AndroidBridge.showNotificationWithVoice === "function") {
         window.AndroidBridge.showNotificationWithVoice(title, body, kind, finalVoiceKey);
         return true;
@@ -1418,6 +1575,7 @@
 
     function hasAnyTomorrowOption(data) {
       if (hasValidOfficialTomorrow(data)) return true;
+      if (settings.tgExperimentalOverlay === false) return false;
       return Boolean(tgForecastData && Array.isArray(tgForecastData.slots) && tgForecastData.slots.length === 48);
     }
 
@@ -1515,7 +1673,7 @@
       if (!canDeliverForAddress(curAddr, kind)) return;
       sentNotifs[uniqueKey] = Date.now();
       saveSentNotifs();
-      addChangelogEntry(title, body);
+      addChangelogEntry(title, body, kind);
       showSystemNotification(title, body, uniqueKey, kind, voiceKey);
     }
 
@@ -1537,7 +1695,7 @@
           sig,
           "Зміна по вашій підгрупі",
           `Підчерга ${selectedQueue}: оновлено інтервали ${newlyChanged.slice(0, 6).join(", ")}`,
-          "info",
+          "changed",
           "changed"
         );
       }
@@ -1550,29 +1708,43 @@
       const warnOnEnabled = curAddr ? curAddr.warnOnEnabled : true;
       const warnOnMins = curAddr ? (Number(curAddr.warnOnMins) || 15) : 15;
 
+      const hasOfficialTm = hasValidOfficialTomorrow(scheduleData);
+      const tomorrowSlots = hasOfficialTm ? getSlotsForDay("tomorrow") : null;
+      const combinedSlots = tomorrowSlots ? [...todaySlots, ...tomorrowSlots] : todaySlots;
+
       const nowIdx = getCurrentSlotIndex();
-      const curState = todaySlots[nowIdx] || "green";
+      const curState = combinedSlots[nowIdx] || "green";
       const curIsOff = curState === "red" || curState === "planned";
 
       let nextIdx = -1;
-      for (let i = nowIdx + 1; i < 48; i++) {
-        if (todaySlots[i] !== curState) {
+      for (let i = nowIdx + 1; i < combinedSlots.length; i++) {
+        if (combinedSlots[i] !== curState) {
           nextIdx = i;
           break;
         }
       }
       if (nextIdx === -1) return;
 
-      const nextState = todaySlots[nextIdx];
+      const nextState = combinedSlots[nextIdx];
       const nextIsOff = nextState === "red" || nextState === "planned";
       const nextIsOn = !nextIsOff && curIsOff;
 
-      const nextHour = Math.floor((nextIdx * 30) / 60) % 24;
-      const nextMin = (nextIdx * 30) % 60;
-      const targetDate = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), nextHour, nextMin, 0, 0);
+      const dayOffset = Math.floor(nextIdx / 48);
+      const slotInDay = nextIdx % 48;
+      const nextHour = Math.floor((slotInDay * 30) / 60) % 24;
+      const nextMin = (slotInDay * 30) % 60;
+      const targetDate = new Date(
+        nowDate.getFullYear(),
+        nowDate.getMonth(),
+        nowDate.getDate() + dayOffset,
+        nextHour,
+        nextMin,
+        0,
+        0
+      );
       const minsLeft = Math.ceil((targetDate.getTime() - nowDate.getTime()) / 60000);
       const timeStr = `${String(nextHour).padStart(2, "0")}:${String(nextMin).padStart(2, "0")}`;
-      const dayKey = formatDayKey(nowDate);
+      const dayKey = formatDayKey(targetDate);
 
       if (nextIsOff && warnOffEnabled) {
         if (minsLeft > 0 && minsLeft <= warnOffMins) {
@@ -1608,26 +1780,63 @@
           const rawTm = tm[selectedQueue] || Object.values(tm)[0] || Array(48).fill("green");
           return rawTm.map(normalizeState);
         }
-        if (tgForecastData && Array.isArray(tgForecastData.slots) && tgForecastData.slots.length === 48) {
+        if (
+          settings.tgExperimentalOverlay !== false &&
+          tgForecastData &&
+          Array.isArray(tgForecastData.slots) &&
+          tgForecastData.slots.length === 48
+        ) {
           return tgForecastData.slots.map(normalizeState);
         }
         return Array(48).fill("green");
       }
-      if (!scheduleData || !scheduleData.today) return Array(48).fill("green");
-      const raw = scheduleData.today[selectedQueue] || Array(48).fill("green");
-      return raw.map(normalizeState);
+
+      const base = (scheduleData && scheduleData.today && scheduleData.today[selectedQueue])
+        ? scheduleData.today[selectedQueue].map(normalizeState)
+        : Array(48).fill("green");
+
+      if (
+        settings.tgExperimentalOverlay !== false &&
+        tgLiveOverrideData &&
+        Array.isArray(tgLiveOverrideData.slots)
+      ) {
+        for (let i = 0; i < 48; i++) {
+          if (tgLiveOverrideData.slots[i]) {
+            base[i] = normalizeState(tgLiveOverrideData.slots[i]);
+          }
+        }
+      }
+      return base;
     }
 
     function updateTomorrowTabUi() {
       const tabTomorrow = document.getElementById("tabTomorrow");
       const tgBox = document.getElementById("tgForecastBox");
+      const tgLiveBox = document.getElementById("tgLiveBox");
+
+      if (
+        activeDay === "today" &&
+        settings.tgExperimentalOverlay !== false &&
+        tgLiveOverrideData &&
+        tgLiveOverrideData.snippet
+      ) {
+        tgLiveBox.textContent = `🧪 Telegram @mk_energy_ua (експериментально): ${tgLiveOverrideData.snippet}`;
+        tgLiveBox.className = "tg-live-box show";
+      } else {
+        tgLiveBox.className = "tg-live-box";
+        tgLiveBox.textContent = "";
+      }
 
       if (hasValidOfficialTomorrow(scheduleData)) {
         tabTomorrow.disabled = false;
         tabTomorrow.textContent = "Завтра";
         tgBox.className = "tg-forecast-box";
         tgBox.textContent = "";
-      } else if (tgForecastData && Array.isArray(tgForecastData.slots)) {
+      } else if (
+        settings.tgExperimentalOverlay !== false &&
+        tgForecastData &&
+        Array.isArray(tgForecastData.slots)
+      ) {
         tabTomorrow.disabled = false;
         tabTomorrow.textContent = "Завтра (прогноз TG)";
         if (activeDay === "tomorrow") {
@@ -1652,9 +1861,13 @@
     function updateStatusBannerOnly() {
       if (!scheduleData) return;
       const todaySlots = getSlotsForDay("today");
+      const hasOfficialTm = hasValidOfficialTomorrow(scheduleData);
+      const tomorrowSlots = hasOfficialTm ? getSlotsForDay("tomorrow") : null;
+      const combinedSlots = tomorrowSlots ? [...todaySlots, ...tomorrowSlots] : todaySlots;
+
       const now = new Date();
       const nowIdx = getCurrentSlotIndex();
-      const curState = todaySlots[nowIdx] || "green";
+      const curState = combinedSlots[nowIdx] || "green";
 
       const banner = document.getElementById("statusBanner");
       const main = document.getElementById("statusMain");
@@ -1671,8 +1884,8 @@
               : `Підчерга ${selectedQueue}: Світло є`;
 
       let nextIdx = -1;
-      for (let i = nowIdx + 1; i < 48; i++) {
-        if (todaySlots[i] !== curState) {
+      for (let i = nowIdx + 1; i < combinedSlots.length; i++) {
+        if (combinedSlots[i] !== curState) {
           nextIdx = i;
           break;
         }
@@ -1681,11 +1894,21 @@
       const offlineNote = isOfflineMode ? " • Кешований графік" : "";
 
       if (nextIdx !== -1) {
-        const nextHour = Math.floor((nextIdx * 30) / 60) % 24;
-        const nextMin = (nextIdx * 30) % 60;
+        const dayOffset = Math.floor(nextIdx / 48);
+        const slotInDay = nextIdx % 48;
+        const nextHour = Math.floor((slotInDay * 30) / 60) % 24;
+        const nextMin = (slotInDay * 30) % 60;
         const nextTimeStr = `${String(nextHour).padStart(2, "0")}:${String(nextMin).padStart(2, "0")}`;
-        const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), nextHour, nextMin, 0, 0);
-        const nextSt = todaySlots[nextIdx];
+        const targetDate = new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate() + dayOffset,
+          nextHour,
+          nextMin,
+          0,
+          0
+        );
+        const nextSt = combinedSlots[nextIdx];
         const nextLabel =
           nextSt === "red"
             ? "актуальне вимкнення"
@@ -1694,7 +1917,8 @@
               : nextSt === "yellow"
                 ? "можливе відключення / підключення"
                 : "ввімкнення";
-        sub.textContent = `Наступна зміна (${nextLabel}) о ${nextTimeStr} • Залишилось: ${formatCountdownText(targetDate, now)}${offlineNote}`;
+        const dayHint = dayOffset > 0 ? " (завтра)" : "";
+        sub.textContent = `Наступна зміна (${nextLabel}) о ${nextTimeStr}${dayHint} • Залишилось: ${formatCountdownText(targetDate, now)}${offlineNote}`;
       } else {
         sub.textContent = `До кінця поточної доби змін не заплановано${offlineNote}`;
       }
@@ -1716,13 +1940,16 @@
 
       const slots = getSlotsForDay(activeDay);
       const nowIdx = getCurrentSlotIndex();
+      const liveOverrideSlots = (activeDay === "today" && settings.tgExperimentalOverlay !== false && tgLiveOverrideData)
+        ? tgLiveOverrideData.slots
+        : null;
 
       const grid = document.getElementById("slotsGrid");
       grid.innerHTML = "";
       slots.forEach((st, idx) => {
         const div = document.createElement("div");
         const isNow = activeDay === "today" && idx === nowIdx;
-        const isChanged = activeDay === "today" && changedSlotIndices.has(idx);
+        const isChanged = activeDay === "today" && (changedSlotIndices.has(idx) || Boolean(liveOverrideSlots && liveOverrideSlots[idx]));
         div.className = `slot ${st}` + (isNow ? " now" : "") + (isChanged ? " changed" : "");
         const stateLabel =
           st === "red"
@@ -2015,7 +2242,9 @@
         fullMap[selectedQueue] = { data: scheduleData, savedAt: nowIso };
         saveJsonStorage(STORAGE_KEYS.fullScheduleMap, fullMap);
 
-        const nextSlots = getSlotsForDay("today");
+        const nextSlots = (scheduleData.today && scheduleData.today[selectedQueue])
+          ? scheduleData.today[selectedQueue].map(normalizeState)
+          : Array(48).fill("green");
         const nextSchedId = todayKey;
         if (prevSlots && (!prevSchedId || !nextSchedId || prevSchedId === nextSchedId)) {
           detectScheduleChanges(prevSlots, nextSlots, nextSchedId);
@@ -2031,7 +2260,7 @@
             tomorrowSig,
             "Додано графік на завтра",
             `Оприлюднено графік відключень на завтра для підчерги ${selectedQueue}`,
-            "info",
+            "tomorrow",
             "tomorrow"
           );
         }
@@ -2075,7 +2304,7 @@
           keyE,
           "Зміна по АВАРІЙНИМ роботам",
           `${emerg[0].reason || "Аварійне відключення"} (${emerg[0].startAt || "—"} – ${emerg[0].finishAt || "—"})`,
-          "off",
+          "works",
           "emergency_work"
         );
       }
@@ -2087,7 +2316,7 @@
           keyP,
           "Зміна по ЗАПЛАНОВАНИМ роботам",
           `${planned[0].reason || "Планове відключення"} (${planned[0].startAt || "—"} – ${planned[0].finishAt || "—"})`,
-          "off",
+          "works",
           "planned_work"
         );
       }
@@ -2484,6 +2713,19 @@
       }
     };
 
+    document.querySelectorAll("#alertModePills .mode-pill-btn").forEach((btn) => {
+      btn.onclick = () => {
+        draftAlertMode = btn.getAttribute("data-mode") || "voice";
+        renderAlertModePills();
+      };
+    });
+
+    document.getElementById("btnFixBattery").onclick = () => {
+      if (window.AndroidBridge && typeof window.AndroidBridge.requestIgnoreBatteryOptimization === "function") {
+        window.AndroidBridge.requestIgnoreBatteryOptimization();
+      }
+    };
+
     document.getElementById("btnSaveSettingsModal").onclick = async () => {
       addrStatus.textContent = "";
 
@@ -2558,10 +2800,12 @@
       }
 
       settings.autoRefresh = true;
-      settings.voiceEnabled = document.getElementById("optVoiceEnabled").checked;
+      settings.alertMode = draftAlertMode;
+      settings.voiceEnabled = draftAlertMode === "voice";
       settings.quietEnabled = document.getElementById("optQuietEnabled").checked;
       settings.quietStart = document.getElementById("inpQuietStart").value || "22:00";
       settings.quietEnd = document.getElementById("inpQuietEnd").value || "08:00";
+      settings.tgExperimentalOverlay = document.getElementById("optTgExperimentalOverlay").checked;
       saveJsonStorage(STORAGE_KEYS.settings, settings);
 
       localStorage.setItem(STORAGE_KEYS.userConfirmedChoice, "1");
@@ -2609,6 +2853,7 @@
     });
 
     document.getElementById("btnRefreshNow").onclick = () => {
+      window.syncNativeChangelog();
       loadSchedule();
       loadWorks();
       loadBanners(true);
@@ -2619,6 +2864,9 @@
     };
 
     document.getElementById("btnClearLog").onclick = () => {
+      if (window.AndroidBridge && typeof window.AndroidBridge.clearChangelog === "function") {
+        window.AndroidBridge.clearChangelog();
+      }
       changelogEntries = [];
       saveJsonStorage(STORAGE_KEYS.changelog, changelogEntries);
       renderChangelog();
@@ -2626,7 +2874,11 @@
 
     document.getElementById("btnResetAll").onclick = () => {
       Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
+      if (window.AndroidBridge && typeof window.AndroidBridge.clearChangelog === "function") {
+        window.AndroidBridge.clearChangelog();
+      }
       settings = loadSettings();
+      draftAlertMode = settings.alertMode;
       savedAddresses = [];
       activeAddressId = "";
       sentNotifs = {};
@@ -2635,6 +2887,7 @@
       selectedQueue = "4.1";
       scheduleData = null;
       tgForecastData = null;
+      tgLiveOverrideData = null;
       isOfflineMode = false;
       syncConfigToAndroid();
       renderAddressTabsSection();
@@ -2898,9 +3151,9 @@
     applyCachedScheduleFallback();
     loadTelegramForecastFromBridge();
     syncConfigToAndroid();
+    window.syncNativeChangelog();
     renderAddressTabsSection();
     renderQueueButtons();
-    renderChangelog();
     renderSchedule();
     updateClockAndCountdown();
     setInterval(updateClockAndCountdown, 1000);
@@ -2910,6 +3163,7 @@
     }
 
     setInterval(() => {
+      window.syncNativeChangelog();
       renderSchedule();
       loadSchedule();
       loadWorks();
@@ -2917,6 +3171,8 @@
 
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
+        window.syncNativeChangelog();
+        window.refreshBatteryStatusUi();
         loadSchedule();
         loadWorks();
       } else {
