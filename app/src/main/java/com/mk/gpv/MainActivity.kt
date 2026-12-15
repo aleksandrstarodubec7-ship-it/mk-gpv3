@@ -32,16 +32,24 @@ import java.io.FileOutputStream
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private val bgExecutor = Executors.newSingleThreadExecutor()
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         applyTaskDescription()
+        cleanupTempShareImage()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -51,7 +59,13 @@ class MainActivity : AppCompatActivity() {
 
         GpvFirebaseMessagingService.ensureChannels(this)
         GpvTopicManager.syncSubscriptions(this)
-        MinuteCheckReceiver.scheduleNext(this, 60_000L)
+        MinuteCheckReceiver.scheduleNext(this, 15_000L)
+        bgExecutor.execute {
+            try {
+                MinuteCheckReceiver.performFullCheck(applicationContext)
+            } catch (_: Exception) {
+            }
+        }
 
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -123,6 +137,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun cleanupTempShareImage() {
+        try {
+            val file = File(File(cacheDir, "images"), "gpv_schedule.png")
+            if (file.exists()) {
+                file.delete()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun applyTaskDescription() {
         try {
             val label = getString(R.string.app_name)
@@ -153,6 +177,7 @@ class MainActivity : AppCompatActivity() {
         }
         GpvFirebaseMessagingService.ensureChannels(this)
         GpvTopicManager.syncSubscriptions(this)
+        MinuteCheckReceiver.scheduleNext(this, 30_000L)
     }
 
     override fun onPause() {
@@ -163,6 +188,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        cleanupTempShareImage()
         if (::webView.isInitialized) {
             webView.stopLoading()
             webView.destroy()
@@ -191,12 +217,42 @@ class MainActivity : AppCompatActivity() {
                 GpvTopicManager.syncSubscriptions(applicationContext)
             }
 
-            MinuteCheckReceiver.scheduleNext(applicationContext, 60_000L)
+            MinuteCheckReceiver.scheduleNext(applicationContext, 15_000L)
+            bgExecutor.execute {
+                try {
+                    MinuteCheckReceiver.performFullCheck(applicationContext)
+                } catch (_: Exception) {
+                }
+            }
         }
 
         @JavascriptInterface
         fun getPreliminaryTelegramSchedule(): String {
             val prefs = getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
+            val isTomorrow = prefs.getBoolean(MinuteCheckReceiver.KEY_TG_PRELIMINARY_IS_TOMORROW, false)
+            val savedDate = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_DATE, "") ?: ""
+
+            val kyivZone = TimeZone.getTimeZone("Europe/Kyiv")
+            val now = Calendar.getInstance(kyivZone)
+            val tomorrowCal = (now.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+            val expectedTomorrowDdMm = String.format(
+                Locale.US,
+                "%02d.%02d",
+                tomorrowCal.get(Calendar.DAY_OF_MONTH),
+                tomorrowCal.get(Calendar.MONTH) + 1
+            )
+
+            val dateValidForTomorrow = savedDate.isBlank() || savedDate == expectedTomorrowDdMm
+            if (!isTomorrow || !dateValidForTomorrow) {
+                prefs.edit()
+                    .putBoolean(MinuteCheckReceiver.KEY_TG_PRELIMINARY_IS_TOMORROW, false)
+                    .remove(MinuteCheckReceiver.KEY_TG_PRELIMINARY_SLOTS)
+                    .apply()
+                return ""
+            }
+
             val text = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_TEXT, "") ?: ""
             val title = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_TITLE, "") ?: ""
             val slots = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_SLOTS, "") ?: ""
@@ -207,6 +263,8 @@ class MainActivity : AppCompatActivity() {
                 put("text", text)
                 put("slots", slots)
                 put("time", time)
+                put("date", savedDate)
+                put("isTomorrow", true)
             }
             return obj.toString()
         }
