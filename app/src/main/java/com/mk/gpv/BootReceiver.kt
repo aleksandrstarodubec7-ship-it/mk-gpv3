@@ -39,11 +39,7 @@ class BootReceiver : BroadcastReceiver() {
             } catch (_: Exception) {
             }
             try {
-                BgMonitorService.start(appCtx)
-            } catch (_: Exception) {
-            }
-            try {
-                MinuteCheckReceiver.scheduleNext(appCtx, 5_000L)
+                MinuteCheckReceiver.scheduleNext(appCtx, 10_000L)
             } catch (_: Exception) {
             }
 
