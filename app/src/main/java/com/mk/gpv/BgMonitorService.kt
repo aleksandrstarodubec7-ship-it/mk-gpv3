@@ -9,6 +9,7 @@ import android.os.Looper
 import org.json.JSONObject
 import ua.mk.gpv.obl.GpvFirebaseMessagingService
 import ua.mk.gpv.obl.GpvTopicManager
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 class BgMonitorService : Service() {
@@ -35,18 +36,28 @@ class BgMonitorService : Service() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private val executor = Executors.newSingleThreadExecutor()
+    private var executor: ExecutorService = Executors.newSingleThreadExecutor()
+
+    private fun ensureExecutor(): ExecutorService {
+        if (executor.isShutdown || executor.isTerminated) {
+            executor = Executors.newSingleThreadExecutor()
+        }
+        return executor
+    }
 
     private val tickRunnable = object : Runnable {
         override fun run() {
-            if (!executor.isShutdown) {
-                executor.execute {
+            val exec = ensureExecutor()
+            try {
+                exec.execute {
                     try {
                         MinuteCheckReceiver.performFullCheck(applicationContext)
                     } catch (_: Exception) {
                     }
                 }
+            } catch (_: Exception) {
             }
+            handler.removeCallbacks(this)
             handler.postDelayed(this, INTERVAL_MS)
         }
     }
@@ -80,7 +91,9 @@ class BgMonitorService : Service() {
             return START_NOT_STICKY
         }
 
-        MinuteCheckReceiver.scheduleNext(applicationContext, INTERVAL_MS)
+        MinuteCheckReceiver.scheduleNext(applicationContext, 30_000L)
+        handler.removeCallbacks(tickRunnable)
+        handler.postDelayed(tickRunnable, 2_000L)
         return START_STICKY
     }
 
