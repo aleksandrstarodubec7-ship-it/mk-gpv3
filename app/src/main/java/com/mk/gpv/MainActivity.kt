@@ -3,13 +3,17 @@ package com.mk.gpv
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.ActivityManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.util.Base64
 import android.util.Log
 import android.view.View
@@ -22,8 +26,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import org.json.JSONObject
+import ua.mk.gpv.obl.GpvChangelogStore
 import ua.mk.gpv.obl.GpvFirebaseMessagingService
 import ua.mk.gpv.obl.GpvTopicManager
 import ua.mk.gpv.obl.R
@@ -32,9 +38,7 @@ import java.io.FileOutputStream
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.Executors
@@ -43,6 +47,20 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private val bgExecutor = Executors.newSingleThreadExecutor()
+    private var isAlertReceiverRegistered = false
+
+    private val alertSavedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (::webView.isInitialized) {
+                runOnUiThread {
+                    webView.evaluateJavascript(
+                        "if(window.syncNativeChangelog){window.syncNativeChangelog();}if(window.refreshBatteryStatusUi){window.refreshBatteryStatusUi();}",
+                        null
+                    )
+                }
+            }
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,7 +77,7 @@ class MainActivity : AppCompatActivity() {
 
         GpvFirebaseMessagingService.ensureChannels(this)
         GpvTopicManager.syncSubscriptions(this)
-        MinuteCheckReceiver.scheduleNext(this, 15_000L)
+        MinuteCheckReceiver.scheduleNext(this, 20_000L)
         bgExecutor.execute {
             try {
                 MinuteCheckReceiver.performFullCheck(applicationContext)
@@ -139,7 +157,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun cleanupTempShareImage() {
         try {
-            val file = File(File(cacheDir, "images"), "gpv_schedule.png")
+            val imgDir = File(cacheDir, "images")
+            val file = File(imgDir, "gpv_schedule.png")
             if (file.exists()) {
                 file.delete()
             }
@@ -170,18 +189,43 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         applyTaskDescription()
+
+        if (!isAlertReceiverRegistered) {
+            try {
+                ContextCompat.registerReceiver(
+                    this,
+                    alertSavedReceiver,
+                    IntentFilter(GpvFirebaseMessagingService.ACTION_ALERT_SAVED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                isAlertReceiverRegistered = true
+            } catch (_: Exception) {
+            }
+        }
+
         if (::webView.isInitialized) {
             webView.onResume()
             webView.resumeTimers()
             webView.setNetworkAvailable(true)
+            webView.evaluateJavascript(
+                "if(window.syncNativeChangelog){window.syncNativeChangelog();}if(window.refreshBatteryStatusUi){window.refreshBatteryStatusUi();}",
+                null
+            )
         }
         GpvFirebaseMessagingService.ensureChannels(this)
         GpvTopicManager.syncSubscriptions(this)
-        MinuteCheckReceiver.scheduleNext(this, 30_000L)
+        MinuteCheckReceiver.scheduleNext(this, 60_000L)
     }
 
     override fun onPause() {
         super.onPause()
+        if (isAlertReceiverRegistered) {
+            try {
+                unregisterReceiver(alertSavedReceiver)
+            } catch (_: Exception) {
+            }
+            isAlertReceiverRegistered = false
+        }
         if (::webView.isInitialized) {
             webView.onPause()
         }
@@ -217,7 +261,7 @@ class MainActivity : AppCompatActivity() {
                 GpvTopicManager.syncSubscriptions(applicationContext)
             }
 
-            MinuteCheckReceiver.scheduleNext(applicationContext, 15_000L)
+            MinuteCheckReceiver.scheduleNext(applicationContext, 30_000L)
             bgExecutor.execute {
                 try {
                     MinuteCheckReceiver.performFullCheck(applicationContext)
@@ -227,8 +271,66 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun getChangelog(): String {
+            return GpvChangelogStore.getEntriesJson(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun clearChangelog() {
+            GpvChangelogStore.clear(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun addChangelogEntry(title: String, body: String, kind: String) {
+            GpvChangelogStore.addEntry(applicationContext, title, body, kind)
+        }
+
+        @JavascriptInterface
+        fun isBatteryOptimizationIgnored(): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+            return try {
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+                pm.isIgnoringBatteryOptimizations(packageName)
+            } catch (_: Exception) {
+                true
+            }
+        }
+
+        @JavascriptInterface
+        fun requestIgnoreBatteryOptimization() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+            runOnUiThread {
+                try {
+                    val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                    if (pm != null && !pm.isIgnoringBatteryOptimizations(packageName)) {
+                        @SuppressLint("BatteryLife")
+                        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                            data = Uri.parse("package:$packageName")
+                        }
+                        startActivity(intent)
+                    } else {
+                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    }
+                } catch (_: Exception) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun getPreliminaryTelegramSchedule(): String {
             val prefs = getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
+            try {
+                val rawCfg = prefs.getString("monitor_config", null)
+                if (!rawCfg.isNullOrBlank() && !JSONObject(rawCfg).optBoolean("tgExperimentalOverlay", true)) {
+                    return ""
+                }
+            } catch (_: Exception) {
+            }
+
             val isTomorrow = prefs.getBoolean(MinuteCheckReceiver.KEY_TG_PRELIMINARY_IS_TOMORROW, false)
             val savedDate = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_DATE, "") ?: ""
 
@@ -244,11 +346,12 @@ class MainActivity : AppCompatActivity() {
                 tomorrowCal.get(Calendar.MONTH) + 1
             )
 
-            val dateValidForTomorrow = savedDate.isBlank() || savedDate == expectedTomorrowDdMm
-            if (!isTomorrow || !dateValidForTomorrow) {
+            // Строго перевіряємо, що прогноз саме на ЗАВТРА (після 00:00 обнуляється)
+            if (!isTomorrow || savedDate.isBlank() || savedDate != expectedTomorrowDdMm) {
                 prefs.edit()
                     .putBoolean(MinuteCheckReceiver.KEY_TG_PRELIMINARY_IS_TOMORROW, false)
                     .remove(MinuteCheckReceiver.KEY_TG_PRELIMINARY_SLOTS)
+                    .remove(MinuteCheckReceiver.KEY_TG_PRELIMINARY_SLOTS_MAP)
                     .apply()
                 return ""
             }
@@ -256,17 +359,56 @@ class MainActivity : AppCompatActivity() {
             val text = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_TEXT, "") ?: ""
             val title = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_TITLE, "") ?: ""
             val slots = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_SLOTS, "") ?: ""
+            val slotsMap = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_SLOTS_MAP, "") ?: ""
             val time = prefs.getString(MinuteCheckReceiver.KEY_TG_PRELIMINARY_TIME, "") ?: ""
-            if (text.isEmpty() && slots.isEmpty()) return ""
+            if (text.isEmpty() && slots.isEmpty() && slotsMap.isEmpty()) return ""
+
             val obj = JSONObject().apply {
                 put("title", title)
                 put("text", text)
                 put("slots", slots)
+                put("slotsMap", slotsMap)
                 put("time", time)
                 put("date", savedDate)
                 put("isTomorrow", true)
             }
             return obj.toString()
+        }
+
+        @JavascriptInterface
+        fun getTelegramLiveOverrides(): String {
+            val prefs = getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
+            try {
+                val rawCfg = prefs.getString("monitor_config", null)
+                if (!rawCfg.isNullOrBlank() && !JSONObject(rawCfg).optBoolean("tgExperimentalOverlay", true)) {
+                    return ""
+                }
+            } catch (_: Exception) {
+            }
+
+            val raw = prefs.getString(MinuteCheckReceiver.KEY_TG_LIVE_OVERRIDES, "") ?: ""
+            if (raw.isBlank()) return ""
+
+            return try {
+                val obj = JSONObject(raw)
+                val kyivZone = TimeZone.getTimeZone("Europe/Kyiv")
+                val now = Calendar.getInstance(kyivZone)
+                val todayKey = String.format(
+                    Locale.US,
+                    "%04d-%02d-%02d",
+                    now.get(Calendar.YEAR),
+                    now.get(Calendar.MONTH) + 1,
+                    now.get(Calendar.DAY_OF_MONTH)
+                )
+                if (obj.optString("dayKey", "") != todayKey) {
+                    prefs.edit().remove(MinuteCheckReceiver.KEY_TG_LIVE_OVERRIDES).apply()
+                    ""
+                } else {
+                    raw
+                }
+            } catch (_: Exception) {
+                ""
+            }
         }
 
         @JavascriptInterface
@@ -389,8 +531,15 @@ class MainActivity : AppCompatActivity() {
                         return@runOnUiThread
                     }
                     val bytes = Base64.decode(base64Part, Base64.DEFAULT)
-                    val cacheDir = File(cacheDir, "images").apply { mkdirs() }
-                    val file = File(cacheDir, "gpv_schedule.png")
+                    val imgCacheDir = File(cacheDir, "images").apply { mkdirs() }
+                    val nomedia = File(imgCacheDir, ".nomedia")
+                    if (!nomedia.exists()) {
+                        try {
+                            nomedia.createNewFile()
+                        } catch (_: Exception) {
+                        }
+                    }
+                    val file = File(imgCacheDir, "gpv_schedule.png")
                     FileOutputStream(file).use { out ->
                         out.write(bytes)
                     }
