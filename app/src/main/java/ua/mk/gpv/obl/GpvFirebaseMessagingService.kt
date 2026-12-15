@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
@@ -80,6 +81,12 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
         @Volatile
         private var voiceWakeLock: PowerManager.WakeLock? = null
 
+        @Volatile
+        private var activeAudioFocusRequest: Any? = null
+
+        @Volatile
+        private var legacyFocusListener: AudioManager.OnAudioFocusChangeListener? = null
+
         private fun nextNotifId(): Int {
             val next = notifIdCounter.incrementAndGet()
             if (next > 900_000) notifIdCounter.set(1000)
@@ -122,7 +129,6 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             val cfg = readConfig(context) ?: return true
             val lowerKind = kind.lowercase().trim()
 
-            // Якщо це прогноз чи оперативні зміни з ТГ — перевіряємо експериментальний тумблер
             if (lowerKind == "forecast" || lowerKind == "tg_live" || lowerKind == "tg_tomorrow") {
                 if (!cfg.optBoolean("tgExperimentalOverlay", true)) {
                     return false
@@ -163,7 +169,6 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             return isNowInRange(startStr, endStr)
         }
 
-        // Повертає "text", "sound" або "voice"
         fun getAlertMode(context: Context): String {
             val cfg = readConfig(context) ?: return "voice"
             val explicit = cfg.optString("alertMode", "").trim().lowercase()
@@ -183,7 +188,6 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                     return true
                 }
                 val editor = prefs.edit().putLong("sig_$sig", now)
-                // Прибираємо старі записи раз на деякий час
                 if (prefs.all.size > 40) {
                     for ((k, v) in prefs.all) {
                         if (v is Long && (now - v) > DEDUP_WINDOW_MS) {
@@ -339,7 +343,51 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             }
         }
 
-        private fun stopActiveAudio() {
+        private fun requestDuckAudioFocus(audioManager: AudioManager?, attrs: AudioAttributes) {
+            if (audioManager == null) return
+            try {
+                val listener = AudioManager.OnAudioFocusChangeListener { }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                        .setAudioAttributes(attrs)
+                        .setOnAudioFocusChangeListener(listener)
+                        .build()
+                    audioManager.requestAudioFocus(req)
+                    activeAudioFocusRequest = req
+                } else {
+                    @Suppress("DEPRECATION")
+                    audioManager.requestAudioFocus(
+                        listener,
+                        AudioManager.STREAM_NOTIFICATION,
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                    )
+                    legacyFocusListener = listener
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        private fun abandonDuckAudioFocus(context: Context?) {
+            if (context == null) return
+            try {
+                val am = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    (activeAudioFocusRequest as? AudioFocusRequest)?.let {
+                        am.abandonAudioFocusRequest(it)
+                    }
+                    activeAudioFocusRequest = null
+                } else {
+                    legacyFocusListener?.let {
+                        @Suppress("DEPRECATION")
+                        am.abandonAudioFocus(it)
+                    }
+                    legacyFocusListener = null
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        private fun stopActiveAudio(context: Context? = null) {
             try {
                 activePlayer?.let { mp ->
                     if (mp.isPlaying) mp.stop()
@@ -348,16 +396,17 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             } catch (_: Exception) {
             } finally {
                 activePlayer = null
+                abandonDuckAudioFocus(context)
                 releaseVoiceWakeLock()
             }
         }
 
         fun playVoiceTrack(context: Context, keyOrKind: String): Boolean {
             val resId = resolveVoiceResId(keyOrKind)
+            val appCtx = context.applicationContext
             mainHandler.post {
-                stopActiveAudio()
+                stopActiveAudio(appCtx)
                 try {
-                    val appCtx = context.applicationContext
                     val audioManager = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                     val notifVol = audioManager?.getStreamVolume(AudioManager.STREAM_NOTIFICATION) ?: 0
                     val notifMax = audioManager?.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION)?.coerceAtLeast(1) ?: 1
@@ -367,7 +416,7 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                         return@post
                     }
 
-                    val ratio = (notifVol.toFloat() / notifMax.toFloat()).coerceIn(0.15f, 1f)
+                    val ratio = (notifVol.toFloat() / notifMax.toFloat()).coerceIn(0.2f, 1f)
 
                     val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
                     voiceWakeLock = pm?.newWakeLock(
@@ -383,9 +432,12 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build()
 
+                    requestDuckAudioFocus(audioManager, attrs)
+
                     val mp = MediaPlayer().apply {
                         setAudioAttributes(attrs)
                         val afd = appCtx.resources.openRawResourceFd(resId) ?: run {
+                            abandonDuckAudioFocus(appCtx)
                             releaseVoiceWakeLock()
                             return@post
                         }
@@ -405,6 +457,7 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                             if (activePlayer === player) {
                                 activePlayer = null
                             }
+                            abandonDuckAudioFocus(appCtx)
                             releaseVoiceWakeLock()
                         }
                         setOnErrorListener { player, _, _ ->
@@ -415,6 +468,7 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                             if (activePlayer === player) {
                                 activePlayer = null
                             }
+                            abandonDuckAudioFocus(appCtx)
                             releaseVoiceWakeLock()
                             true
                         }
@@ -422,7 +476,7 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                     }
                     activePlayer = mp
                 } catch (_: Exception) {
-                    stopActiveAudio()
+                    stopActiveAudio(appCtx)
                 }
             }
             return true
@@ -441,7 +495,6 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                 return
             }
 
-            // Завжди записуємо у щоденний нативний журнал (навіть у тихому режимі або закритому додатку)
             GpvChangelogStore.addEntry(appCtx, title, body, kind)
             try {
                 appCtx.sendBroadcast(Intent(ACTION_ALERT_SAVED).setPackage(appCtx.packageName))
@@ -466,9 +519,8 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
 
             val manager = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-            // Тихий режим: тільки текст, без звуку, вібрації та пробудження екрану
             if (quiet) {
-                stopActiveAudio()
+                stopActiveAudio(appCtx)
                 val silentNotif = NotificationCompat.Builder(appCtx, CHANNEL_SILENT_ID)
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
                     .setContentTitle(title)
@@ -486,12 +538,11 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                 return
             }
 
-            // Поза тихим режимом — коротко підсвічуємо екран (~1.5 сек)
             wakeScreenBriefly(appCtx)
 
             when (mode) {
                 "text" -> {
-                    stopActiveAudio()
+                    stopActiveAudio(appCtx)
                     val textNotif = NotificationCompat.Builder(appCtx, CHANNEL_TEXT_WAKE_ID)
                         .setSmallIcon(android.R.drawable.ic_dialog_info)
                         .setContentTitle(title)
@@ -529,8 +580,8 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                     playVoiceTrack(appCtx, keyToPlay)
                 }
 
-                else -> { // "sound"
-                    stopActiveAudio()
+                else -> {
+                    stopActiveAudio(appCtx)
                     vibrateAlert(appCtx)
                     val defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                     val soundNotif = NotificationCompat.Builder(appCtx, CHANNEL_SOUND_ID)
