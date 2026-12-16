@@ -41,9 +41,13 @@ object GpvTopicManager {
 
     fun saveSubqueueAndSubscribe(context: Context, subqueue: String) {
         val appCtx = context.applicationContext
-        val normalizedSq = normalizeSubqueue(subqueue).ifEmpty { "1.1" }
+        val normalizedSq = normalizeSubqueue(subqueue)
         val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_SUBQUEUE, normalizedSq).apply()
+        if (normalizedSq.isNotEmpty()) {
+            prefs.edit().putString(KEY_SUBQUEUE, normalizedSq).apply()
+        } else {
+            prefs.edit().remove(KEY_SUBQUEUE).apply()
+        }
         syncSubscriptions(appCtx)
     }
 
@@ -54,36 +58,29 @@ object GpvTopicManager {
 
     fun collectTargetTopics(context: Context): Set<String> {
         val topics = mutableSetOf<String>()
-        var hasMonitorConfig = false
 
         try {
             val monitorPrefs = context.applicationContext.getSharedPreferences(MONITOR_PREFS_NAME, Context.MODE_PRIVATE)
             val rawCfg = monitorPrefs.getString(KEY_MONITOR_CONFIG, null)
-            if (!rawCfg.isNullOrBlank()) {
-                hasMonitorConfig = true
-                val cfg = JSONObject(rawCfg)
-                val arr = cfg.optJSONArray("addresses")
-                if (arr != null && arr.length() > 0) {
-                    for (i in 0 until arr.length()) {
-                        val item = arr.optJSONObject(i) ?: continue
-                        if (!item.optBoolean("tabEnabled", true)) continue
-                        toTopicName(item.optString("gpv", ""))?.let { topics.add(it) }
-                    }
-                }
-                if (topics.isEmpty()) {
-                    toTopicName(cfg.optString("queue", ""))?.let { topics.add(it) }
-                }
+            if (rawCfg.isNullOrBlank()) {
+                return emptySet()
+            }
+
+            val cfg = JSONObject(rawCfg)
+            val arr = cfg.optJSONArray("addresses")
+            if (arr == null || arr.length() == 0) {
+                // Поки користувач не додав хоча б одну адресу — не підписуємо ні на яку підчергу
+                return emptySet()
+            }
+
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                if (!item.optBoolean("tabEnabled", true)) continue
+                toTopicName(item.optString("gpv", ""))?.let { topics.add(it) }
             }
         } catch (_: Exception) {
         }
 
-        if (topics.isEmpty() && !hasMonitorConfig) {
-            toTopicName(getSavedSubqueue(context))?.let { topics.add(it) }
-        }
-
-        if (topics.isEmpty() && !hasMonitorConfig) {
-            topics.add("subqueue_1_1")
-        }
         return topics
     }
 
@@ -95,15 +92,20 @@ object GpvTopicManager {
 
         try {
             val fcm = FirebaseMessaging.getInstance()
-            fcm.subscribeToTopic(TOPIC_ALL)
-
-            for (topic in targetTopics) {
-                fcm.subscribeToTopic(topic)
-            }
-
-            val toUnsubscribe = (prevTopics + ALL_TOPICS).filter { it !in targetTopics && it != TOPIC_ALL }
-            for (oldTopic in toUnsubscribe) {
-                fcm.unsubscribeFromTopic(oldTopic)
+            if (targetTopics.isEmpty()) {
+                fcm.unsubscribeFromTopic(TOPIC_ALL)
+                for (t in ALL_TOPICS) {
+                    fcm.unsubscribeFromTopic(t)
+                }
+            } else {
+                fcm.subscribeToTopic(TOPIC_ALL)
+                for (topic in targetTopics) {
+                    fcm.subscribeToTopic(topic)
+                }
+                val toUnsubscribe = (prevTopics + ALL_TOPICS).filter { it !in targetTopics && it != TOPIC_ALL }
+                for (oldTopic in toUnsubscribe) {
+                    fcm.unsubscribeFromTopic(oldTopic)
+                }
             }
         } catch (_: Exception) {
         }
