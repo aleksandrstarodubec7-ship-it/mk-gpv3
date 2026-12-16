@@ -53,6 +53,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         private const val ALARM_REQ_WARN_BASE = 5200
 
         private val executor = Executors.newSingleThreadExecutor()
+        private val checkLock = Any()
 
         private val UK_MONTHS = mapOf(
             "січ" to 1, "лют" to 2, "бер" to 3, "квіт" to 4,
@@ -71,7 +72,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
 
         fun getNextAlarmInfo(context: Context): String {
             val prefs = context.applicationContext.getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
-            return prefs.getString(KEY_NEXT_ALARM_INFO, "Розраховується...") ?: "Розраховується..."
+            return prefs.getString(KEY_NEXT_ALARM_INFO, "Оберіть адресу") ?: "Оберіть адресу"
         }
 
         fun scheduleNext(context: Context, delayMs: Long = PERIODIC_INTERVAL_MS) {
@@ -157,6 +158,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             slotRequestOffset: Int,
             triggerAtMs: Long,
             uniqueKey: String,
+            eventKey: String,
             title: String,
             body: String,
             kind: String,
@@ -170,6 +172,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             val intent = Intent(appCtx, MinuteCheckReceiver::class.java).apply {
                 action = ACTION_EXACT_WARNING
                 putExtra("uniqueKey", uniqueKey)
+                putExtra("eventKey", eventKey)
                 putExtra("title", title)
                 putExtra("body", body)
                 putExtra("kind", kind)
@@ -230,53 +233,59 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         ) {
             val appCtx = context.applicationContext
             executor.execute {
-                try {
-                    val kyivZone = TimeZone.getTimeZone("Europe/Kyiv")
-                    val calToday = Calendar.getInstance(kyivZone)
-                    val todayKey = formatDayKey(calToday)
-                    val calTomorrow = (calToday.clone() as Calendar).apply {
-                        add(Calendar.DAY_OF_YEAR, 1)
+                synchronized(checkLock) {
+                    try {
+                        val kyivZone = TimeZone.getTimeZone("Europe/Kyiv")
+                        val calToday = Calendar.getInstance(kyivZone)
+                        val todayKey = formatDayKey(calToday)
+                        val calTomorrow = (calToday.clone() as Calendar).apply {
+                            add(Calendar.DAY_OF_YEAR, 1)
+                        }
+                        val tomorrowKey = formatDayKey(calTomorrow)
+
+                        val todayMap = jsonToQueueSlotsMap(todayJson)
+                        val tomorrowMap = if (hasTomorrow && tomorrowJson.isNotBlank()) {
+                            jsonToQueueSlotsMap(tomorrowJson)
+                        } else {
+                            emptyMap()
+                        }
+                        if (todayMap.isEmpty()) return@synchronized
+
+                        val snapshot = ScheduleSnapshot(
+                            todayKey = todayKey,
+                            tomorrowKey = tomorrowKey,
+                            todayByQueue = todayMap,
+                            tomorrowByQueue = tomorrowMap,
+                            hasTomorrow = hasTomorrow && tomorrowMap.isNotEmpty()
+                        )
+
+                        val prefs = appCtx.getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
+                        saveCachedOfficialSchedule(prefs, snapshot)
+
+                        val rawCfg = prefs.getString("monitor_config", null) ?: return@synchronized
+                        val cfg = JSONObject(rawCfg)
+                        if (!cfg.optBoolean("autoRefresh", true)) return@synchronized
+
+                        val profiles = extractAddressProfiles(cfg)
+                        if (profiles.isEmpty()) {
+                            cancelUnusedWarningAlarmsFrom(appCtx, 0)
+                            prefs.edit().putString(KEY_NEXT_ALARM_INFO, "Спочатку оберіть адресу").apply()
+                            return@synchronized
+                        }
+
+                        val tgLiveMap = loadCachedTgLiveMap(prefs, todayKey)
+                        rearmAllProfileAlarms(
+                            appCtx = appCtx,
+                            prefs = prefs,
+                            profiles = profiles,
+                            scheduleSnapshot = snapshot,
+                            tgLiveMap = tgLiveMap,
+                            now = calToday,
+                            kyivZone = kyivZone,
+                            allowNotifications = true
+                        )
+                    } catch (_: Exception) {
                     }
-                    val tomorrowKey = formatDayKey(calTomorrow)
-
-                    val todayMap = jsonToQueueSlotsMap(todayJson)
-                    val tomorrowMap = if (hasTomorrow && tomorrowJson.isNotBlank()) {
-                        jsonToQueueSlotsMap(tomorrowJson)
-                    } else {
-                        emptyMap()
-                    }
-                    if (todayMap.isEmpty()) return@execute
-
-                    val snapshot = ScheduleSnapshot(
-                        todayKey = todayKey,
-                        tomorrowKey = tomorrowKey,
-                        todayByQueue = todayMap,
-                        tomorrowByQueue = tomorrowMap,
-                        hasTomorrow = hasTomorrow && tomorrowMap.isNotEmpty()
-                    )
-
-                    val prefs = appCtx.getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
-                    saveCachedOfficialSchedule(prefs, snapshot)
-
-                    val rawCfg = prefs.getString("monitor_config", null) ?: return@execute
-                    val cfg = JSONObject(rawCfg)
-                    if (!cfg.optBoolean("autoRefresh", true)) return@execute
-
-                    val profiles = extractAddressProfiles(cfg)
-                    if (profiles.isEmpty()) return@execute
-
-                    val tgLiveMap = loadCachedTgLiveMap(prefs, todayKey)
-                    rearmAllProfileAlarms(
-                        appCtx = appCtx,
-                        prefs = prefs,
-                        profiles = profiles,
-                        scheduleSnapshot = snapshot,
-                        tgLiveMap = tgLiveMap,
-                        now = calToday,
-                        kyivZone = kyivZone,
-                        allowNotifications = false
-                    )
-                } catch (_: Exception) {
                 }
             }
         }
@@ -361,7 +370,6 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                         return ScheduleSnapshot(curTodayKey, curTomorrowKey, tMap, tmMap, hasTm)
                     }
                 } else if (savedTomorrowKey == curTodayKey && root.optBoolean("hasTomorrow", false)) {
-                    // Після 00:00 вчорашній "завтра" стає нашим кешем на "сьогодні", доки мережа не відповість
                     val promotedToday = jsonToQueueSlotsMap(root.optJSONObject("tomorrow")?.toString() ?: "")
                     if (promotedToday.isNotEmpty()) {
                         return ScheduleSnapshot(curTodayKey, curTomorrowKey, promotedToday, emptyMap(), false)
@@ -444,141 +452,150 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         }
 
         fun performFullCheck(context: Context) {
-            val appCtx = context.applicationContext
-            val prefs = appCtx.getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
-            val nowMs = System.currentTimeMillis()
-            cleanupOldSentKeysIfNeeded(prefs, nowMs)
+            synchronized(checkLock) {
+                val appCtx = context.applicationContext
+                val prefs = appCtx.getSharedPreferences("gpv_prefs", Context.MODE_PRIVATE)
+                val nowMs = System.currentTimeMillis()
+                cleanupOldSentKeysIfNeeded(prefs, nowMs)
 
-            val rawCfg = prefs.getString("monitor_config", null) ?: return
-            val cfg = try {
-                JSONObject(rawCfg)
-            } catch (_: Exception) {
-                return
-            }
+                val rawCfg = prefs.getString("monitor_config", null) ?: return
+                val cfg = try {
+                    JSONObject(rawCfg)
+                } catch (_: Exception) {
+                    return
+                }
 
-            if (!cfg.optBoolean("autoRefresh", true)) return
+                if (!cfg.optBoolean("autoRefresh", true)) return
 
-            val kyivZone = TimeZone.getTimeZone("Europe/Kyiv")
-            val now = Calendar.getInstance(kyivZone)
-            val todayKey = formatDayKey(now)
-            val todayDdMm = String.format(
-                Locale.US,
-                "%02d.%02d",
-                now.get(Calendar.DAY_OF_MONTH),
-                now.get(Calendar.MONTH) + 1
-            )
-            val tomorrowCal = (now.clone() as Calendar).apply {
-                add(Calendar.DAY_OF_YEAR, 1)
-            }
-            val expectedTomorrowDdMm = String.format(
-                Locale.US,
-                "%02d.%02d",
-                tomorrowCal.get(Calendar.DAY_OF_MONTH),
-                tomorrowCal.get(Calendar.MONTH) + 1
-            )
+                val profiles = extractAddressProfiles(cfg)
+                if (profiles.isEmpty()) {
+                    cancelUnusedWarningAlarmsFrom(appCtx, 0)
+                    prefs.edit().putString(KEY_NEXT_ALARM_INFO, "Спочатку оберіть адресу").apply()
+                    return
+                }
 
-            val tomorrowCmp = ddMmToComparableInt(expectedTomorrowDdMm)
-            val savedTgDate = prefs.getString(KEY_TG_PRELIMINARY_DATE, "") ?: ""
-            val savedTgCmp = ddMmToComparableInt(savedTgDate)
-            if (savedTgDate.isNotBlank() && savedTgDate != expectedTomorrowDdMm) {
-                clearTomorrowTelegramForecast(prefs)
-            } else if (savedTgCmp != null && tomorrowCmp != null && savedTgCmp != tomorrowCmp) {
-                clearTomorrowTelegramForecast(prefs)
-            }
-
-            val tgExperimentalOverlay = cfg.optBoolean("tgExperimentalOverlay", true)
-            val profiles = extractAddressProfiles(cfg)
-            if (profiles.isEmpty()) return
-
-            val liveScheduleSnapshot = fetchOfficialSchedule(kyivZone)
-            if (liveScheduleSnapshot != null) {
-                saveCachedOfficialSchedule(prefs, liveScheduleSnapshot)
-            }
-            val effectiveSchedule = liveScheduleSnapshot ?: loadCachedOfficialSchedule(prefs, kyivZone)
-
-            val siteHasTomorrow = effectiveSchedule != null &&
-                (effectiveSchedule.hasTomorrow || effectiveSchedule.tomorrowByQueue.isNotEmpty())
-
-            if (!tgExperimentalOverlay) {
-                clearTomorrowTelegramForecast(prefs)
-                clearTgLiveOverrides(prefs)
-            } else if (siteHasTomorrow) {
-                clearTomorrowTelegramForecast(prefs)
-            }
-
-            val tgScan = if (tgExperimentalOverlay) {
-                fetchTelegramChannelPosts(
-                    prefs = prefs,
-                    kyivZone = kyivZone,
-                    todayKey = todayKey,
-                    todayDdMm = todayDdMm,
-                    expectedTomorrowDdMm = expectedTomorrowDdMm,
-                    needTomorrowForecast = !siteHasTomorrow
+                val kyivZone = TimeZone.getTimeZone("Europe/Kyiv")
+                val now = Calendar.getInstance(kyivZone)
+                val todayKey = formatDayKey(now)
+                val todayDdMm = String.format(
+                    Locale.US,
+                    "%02d.%02d",
+                    now.get(Calendar.DAY_OF_MONTH),
+                    now.get(Calendar.MONTH) + 1
                 )
-            } else {
-                null
-            }
-
-            val effectiveTgLive = tgScan?.liveByQueue ?: if (tgExperimentalOverlay) loadCachedTgLiveMap(prefs, todayKey) else emptyMap()
-
-            if (effectiveSchedule != null) {
-                rearmAllProfileAlarms(
-                    appCtx = appCtx,
-                    prefs = prefs,
-                    profiles = profiles,
-                    scheduleSnapshot = effectiveSchedule,
-                    tgLiveMap = effectiveTgLive,
-                    now = now,
-                    kyivZone = kyivZone,
-                    allowNotifications = true
+                val tomorrowCal = (now.clone() as Calendar).apply {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
+                val expectedTomorrowDdMm = String.format(
+                    Locale.US,
+                    "%02d.%02d",
+                    tomorrowCal.get(Calendar.DAY_OF_MONTH),
+                    tomorrowCal.get(Calendar.MONTH) + 1
                 )
-            }
 
-            for (profile in profiles) {
-                if (!profile.tabEnabled) continue
-                val q = normalizeQueueKey(profile.queue)
-                val activeNowByInterval = !profile.useInterval ||
-                    isWithinTimeRange(profile.intervalStart, profile.intervalEnd, now)
-                if (!activeNowByInterval) continue
+                val tomorrowCmp = ddMmToComparableInt(expectedTomorrowDdMm)
+                val savedTgDate = prefs.getString(KEY_TG_PRELIMINARY_DATE, "") ?: ""
+                val savedTgCmp = ddMmToComparableInt(savedTgDate)
+                if (savedTgDate.isNotBlank() && savedTgDate != expectedTomorrowDdMm) {
+                    clearTomorrowTelegramForecast(prefs)
+                } else if (savedTgCmp != null && tomorrowCmp != null && savedTgCmp != tomorrowCmp) {
+                    clearTomorrowTelegramForecast(prefs)
+                }
 
-                if (
-                    tgExperimentalOverlay &&
-                    q.isNotBlank() &&
-                    !siteHasTomorrow &&
-                    tgScan?.tomorrowForecast != null &&
-                    tgScan.tomorrowForecast.isStrictlyForTomorrow
-                ) {
-                    processTelegramForecastForProfile(
+                val tgExperimentalOverlay = cfg.optBoolean("tgExperimentalOverlay", true)
+
+                val liveScheduleSnapshot = fetchOfficialSchedule(kyivZone)
+                if (liveScheduleSnapshot != null) {
+                    saveCachedOfficialSchedule(prefs, liveScheduleSnapshot)
+                }
+                val effectiveSchedule = liveScheduleSnapshot ?: loadCachedOfficialSchedule(prefs, kyivZone)
+
+                val siteHasTomorrow = effectiveSchedule != null &&
+                    (effectiveSchedule.hasTomorrow || effectiveSchedule.tomorrowByQueue.isNotEmpty())
+
+                if (!tgExperimentalOverlay) {
+                    clearTomorrowTelegramForecast(prefs)
+                    clearTgLiveOverrides(prefs)
+                } else if (siteHasTomorrow) {
+                    clearTomorrowTelegramForecast(prefs)
+                }
+
+                val tgScan = if (tgExperimentalOverlay) {
+                    fetchTelegramChannelPosts(
+                        prefs = prefs,
+                        kyivZone = kyivZone,
+                        todayKey = todayKey,
+                        todayDdMm = todayDdMm,
+                        expectedTomorrowDdMm = expectedTomorrowDdMm,
+                        needTomorrowForecast = !siteHasTomorrow
+                    )
+                } else {
+                    null
+                }
+
+                val effectiveTgLive = tgScan?.liveByQueue ?: if (tgExperimentalOverlay) loadCachedTgLiveMap(prefs, todayKey) else emptyMap()
+
+                if (effectiveSchedule != null) {
+                    rearmAllProfileAlarms(
                         appCtx = appCtx,
                         prefs = prefs,
-                        profile = profile.copy(queue = q),
-                        tgForecast = tgScan.tomorrowForecast
+                        profiles = profiles,
+                        scheduleSnapshot = effectiveSchedule,
+                        tgLiveMap = effectiveTgLive,
+                        now = now,
+                        kyivZone = kyivZone,
+                        allowNotifications = true
                     )
                 }
 
-                if (tgExperimentalOverlay && q.isNotBlank() && tgScan != null) {
-                    val liveEvent = tgScan.liveByQueue[q]
-                    if (liveEvent != null) {
-                        val liveSig = "bg_tg_live_${profile.id}_${todayKey}_${liveEvent.postId}_$q"
-                        deliverOnce(
+                for (profile in profiles) {
+                    if (!profile.tabEnabled) continue
+                    val q = normalizeQueueKey(profile.queue)
+                    val activeNowByInterval = !profile.useInterval ||
+                        isWithinTimeRange(profile.intervalStart, profile.intervalEnd, now)
+                    if (!activeNowByInterval) continue
+
+                    if (
+                        tgExperimentalOverlay &&
+                        q.isNotBlank() &&
+                        !siteHasTomorrow &&
+                        tgScan?.tomorrowForecast != null &&
+                        tgScan.tomorrowForecast.isStrictlyForTomorrow
+                    ) {
+                        processTelegramForecastForProfile(
                             appCtx = appCtx,
                             prefs = prefs,
-                            uniqueKey = liveSig,
-                            title = "${profile.tabName}: Оперативна зміна TG ($q)",
-                            body = liveEvent.snippet,
-                            kind = "tg_live",
-                            voiceKey = "changed",
-                            subqueue = q
+                            profile = profile.copy(queue = q),
+                            tgForecast = tgScan.tomorrowForecast,
+                            expectedTomorrowDdMm = expectedTomorrowDdMm
                         )
                     }
-                }
 
-                if (profile.domId.isNotBlank() && profile.notifyWorks) {
-                    processWorksForProfile(
-                        appCtx = appCtx,
-                        prefs = prefs,
-                        profile = profile.copy(queue = q)
-                    )
+                    if (tgExperimentalOverlay && q.isNotBlank() && tgScan != null) {
+                        val liveEvent = tgScan.liveByQueue[q]
+                        if (liveEvent != null) {
+                            val liveSig = "bg_tg_live_${profile.id}_${todayKey}_${liveEvent.postId}_$q"
+                            deliverOnce(
+                                appCtx = appCtx,
+                                prefs = prefs,
+                                uniqueKey = liveSig,
+                                eventKey = "tg_live_${todayKey}_${q}_${liveEvent.postId}",
+                                title = "${profile.tabName}: Повідомлення Telegram ($q)",
+                                body = "Оперативна зміна графіка для підчерги $q з офіційного телеграм каналу",
+                                kind = "tg_live",
+                                voiceKey = "none",
+                                subqueue = q
+                            )
+                        }
+                    }
+
+                    if (profile.domId.isNotBlank() && profile.notifyWorks) {
+                        processWorksForProfile(
+                            appCtx = appCtx,
+                            prefs = prefs,
+                            profile = profile.copy(queue = q)
+                        )
+                    }
                 }
             }
         }
@@ -627,7 +644,6 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 }
             }
 
-            // Скасовуємо тільки ТІ старі слоти, які вже не використовуються (ніколи не затираємо передчасно!)
             cancelUnusedWarningAlarmsFrom(appCtx, nextAlarmIdx)
             prefs.edit().putInt(KEY_WARNING_ALARM_COUNT, nextAlarmIdx.coerceAtLeast(1)).apply()
 
@@ -658,57 +674,32 @@ class MinuteCheckReceiver : BroadcastReceiver() {
 
         private fun extractAddressProfiles(cfg: JSONObject): List<AddressProfile> {
             val result = mutableListOf<AddressProfile>()
-            val arr = cfg.optJSONArray("addresses")
-            if (arr != null && arr.length() > 0) {
-                for (i in 0 until arr.length()) {
-                    val obj = arr.optJSONObject(i) ?: continue
-                    val q = normalizeQueueKey(obj.optString("gpv", ""))
-                    val domId = obj.optString("domId", "").trim()
-                    if (q.isEmpty() && domId.isEmpty()) continue
-                    result.add(
-                        AddressProfile(
-                            id = obj.optString("id", "tab_$i"),
-                            tabName = obj.optString("tabName", "Дім").ifBlank { "Дім" },
-                            queue = q,
-                            branchId = obj.optString("branchId", "").trim(),
-                            domId = domId,
-                            tabEnabled = obj.optBoolean("tabEnabled", true),
-                            useInterval = obj.optBoolean("useInterval", false),
-                            intervalStart = obj.optString("intervalStart", "08:30"),
-                            intervalEnd = obj.optString("intervalEnd", "17:30"),
-                            warnOffEnabled = obj.optBoolean("warnOffEnabled", true),
-                            warnOffMins = obj.optInt("warnOffMins", 15).coerceAtLeast(1),
-                            warnOnEnabled = obj.optBoolean("warnOnEnabled", true),
-                            warnOnMins = obj.optInt("warnOnMins", 15).coerceAtLeast(1),
-                            notifyWorks = obj.optBoolean("notifyWorks", true)
-                        )
-                    )
-                }
-            }
+            val arr = cfg.optJSONArray("addresses") ?: return result
+            if (arr.length() == 0) return result
 
-            if (result.isEmpty()) {
-                val fallbackQ = normalizeQueueKey(cfg.optString("queue", ""))
-                val fallbackDom = cfg.optString("domId", "").trim()
-                if (fallbackQ.isNotEmpty() || fallbackDom.isNotEmpty()) {
-                    result.add(
-                        AddressProfile(
-                            id = "default",
-                            tabName = cfg.optString("addrLabel", "Дім").ifBlank { "Дім" },
-                            queue = fallbackQ,
-                            branchId = cfg.optString("branchId", "").trim(),
-                            domId = fallbackDom,
-                            tabEnabled = true,
-                            useInterval = false,
-                            intervalStart = "08:30",
-                            intervalEnd = "17:30",
-                            warnOffEnabled = cfg.optBoolean("warnOffEnabled", true),
-                            warnOffMins = cfg.optInt("warnOffMins", 15).coerceAtLeast(1),
-                            warnOnEnabled = cfg.optBoolean("warnOnEnabled", true),
-                            warnOnMins = cfg.optInt("warnOnMins", 15).coerceAtLeast(1),
-                            notifyWorks = true
-                        )
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val q = normalizeQueueKey(obj.optString("gpv", ""))
+                val domId = obj.optString("domId", "").trim()
+                if (q.isEmpty() && domId.isEmpty()) continue
+                result.add(
+                    AddressProfile(
+                        id = obj.optString("id", "tab_$i"),
+                        tabName = obj.optString("tabName", "Дім").ifBlank { "Дім" },
+                        queue = q,
+                        branchId = obj.optString("branchId", "").trim(),
+                        domId = domId,
+                        tabEnabled = obj.optBoolean("tabEnabled", true),
+                        useInterval = obj.optBoolean("useInterval", false),
+                        intervalStart = obj.optString("intervalStart", "08:30"),
+                        intervalEnd = obj.optString("intervalEnd", "17:30"),
+                        warnOffEnabled = obj.optBoolean("warnOffEnabled", true),
+                        warnOffMins = obj.optInt("warnOffMins", 15).coerceAtLeast(1),
+                        warnOnEnabled = obj.optBoolean("warnOnEnabled", true),
+                        warnOnMins = obj.optInt("warnOnMins", 15).coerceAtLeast(1),
+                        notifyWorks = obj.optBoolean("notifyWorks", true)
                     )
-                }
+                )
             }
             return result
         }
@@ -817,6 +808,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             }
         }
 
+        private fun isHardOff(st: String): Boolean = st == "red" || st == "planned"
+
         private fun processQueueScheduleForProfile(
             appCtx: Context,
             prefs: SharedPreferences,
@@ -863,6 +856,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     appCtx = appCtx,
                     prefs = prefs,
                     uniqueKey = sig,
+                    eventKey = "changed_${scheduleSnapshot.todayKey}_$q",
                     title = "${profile.tabName}: Оновлено графік",
                     body = "Підчерга $q: оновлено графік відключень (зафіксовано $detectedAtStr)",
                     kind = "changed",
@@ -878,6 +872,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     appCtx = appCtx,
                     prefs = prefs,
                     uniqueKey = tmSig,
+                    eventKey = "tomorrow_${scheduleSnapshot.tomorrowKey}_$q",
                     title = "${profile.tabName}: Графік на завтра ($q)",
                     body = "Оприлюднено офіційний графік відключень на завтра для підчерги $q",
                     kind = "tomorrow",
@@ -891,16 +886,69 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 if (idx < 48) todaySlots[idx] else tomorrowSlots!![idx - 48]
             }
 
-            var prevIsOff = combinedSlots[nowIdx] == "red" || combinedSlots[nowIdx] == "planned"
+            // Логіка переходів до ЖОВТОЇ зони:
+            // - Вимкнення: перехід із зеленого у жовту/червону/темно-червону зону
+            // - Увімкнення: після червоної/темно-червоної зони перехід у жовту або зелену зону
+            val curSt = combinedSlots[nowIdx]
+            var inOutageCycle = false
+            var seenHardOffInCycle = false
+
+            if (isHardOff(curSt)) {
+                inOutageCycle = true
+                seenHardOffInCycle = true
+            } else if (curSt == "yellow") {
+                var nextNonYellow = "green"
+                for (k in (nowIdx + 1) until totalSlots) {
+                    if (combinedSlots[k] != "yellow") {
+                        nextNonYellow = combinedSlots[k]
+                        break
+                    }
+                }
+                if (isHardOff(nextNonYellow)) {
+                    // Вхідна жовта зона перед вимкненням
+                    inOutageCycle = true
+                    seenHardOffInCycle = false
+                } else {
+                    // Вихідна жовта зона при увімкненні
+                    inOutageCycle = false
+                    seenHardOffInCycle = false
+                }
+            }
+
             var scheduledOff = false
             var scheduledOn = false
             val alarmFmt = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = kyivZone }
 
             for (i in (nowIdx + 1) until totalSlots) {
                 val st = combinedSlots[i]
-                val isOff = st == "red" || st == "planned"
-                if (isOff == prevIsOff) continue
-                prevIsOff = isOff
+                var triggerKind = ""
+
+                if (!inOutageCycle) {
+                    if (st != "green") {
+                        // Початок жовтої зони або відключення
+                        triggerKind = "off"
+                        inOutageCycle = true
+                        seenHardOffInCycle = isHardOff(st)
+                    }
+                } else {
+                    if (isHardOff(st)) {
+                        seenHardOffInCycle = true
+                    } else if (st == "yellow") {
+                        if (seenHardOffInCycle) {
+                            // Вихідна жовта зона після відключення = орієнтовне увімкнення
+                            triggerKind = "on"
+                            inOutageCycle = false
+                            seenHardOffInCycle = false
+                        }
+                    } else {
+                        // Зелена зона після відключення / ізольованої жовтої
+                        triggerKind = "on"
+                        inOutageCycle = false
+                        seenHardOffInCycle = false
+                    }
+                }
+
+                if (triggerKind.isEmpty()) continue
 
                 val dayOffset = i / 48
                 val slotInDay = i % 48
@@ -917,10 +965,11 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 val timeStr = String.format(Locale.US, "%02d:%02d", targetHour, targetMin)
                 val targetDayKey = formatDayKey(targetCal)
 
-                if (isOff && profile.warnOffEnabled && !scheduledOff) {
+                if (triggerKind == "off" && profile.warnOffEnabled && !scheduledOff) {
                     scheduledOff = true
                     val warnAtMs = targetCal.timeInMillis - (profile.warnOffMins * 60_000L)
                     val warnKey = "bg_warn_off_${profile.id}_${targetDayKey}_${q}_$i"
+                    val evKey = "warn_off_${targetDayKey}_${q}_$i"
                     val title = "${profile.tabName}: Попередження про вимкнення"
                     val body = "Підчерга $q: орієнтовне вимкнення о $timeStr (через ${profile.warnOffMins} хв)"
                     val voiceKey = "off_${profile.warnOffMins}"
@@ -931,6 +980,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                             slotRequestOffset = nextAlarmIdx++,
                             triggerAtMs = warnAtMs,
                             uniqueKey = warnKey,
+                            eventKey = evKey,
                             title = title,
                             body = body,
                             kind = "off",
@@ -952,6 +1002,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                                 appCtx = appCtx,
                                 prefs = prefs,
                                 uniqueKey = warnKey,
+                                eventKey = evKey,
                                 title = title,
                                 body = "Підчерга $q: орієнтовне вимкнення о $timeStr (через ~$minsLeft хв)",
                                 kind = "off",
@@ -960,10 +1011,11 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                             )
                         }
                     }
-                } else if (!isOff && profile.warnOnEnabled && !scheduledOn) {
+                } else if (triggerKind == "on" && profile.warnOnEnabled && !scheduledOn) {
                     scheduledOn = true
                     val warnAtMs = targetCal.timeInMillis - (profile.warnOnMins * 60_000L)
                     val warnKey = "bg_warn_on_${profile.id}_${targetDayKey}_${q}_$i"
+                    val evKey = "warn_on_${targetDayKey}_${q}_$i"
                     val title = "${profile.tabName}: Попередження про увімкнення"
                     val body = "Підчерга $q: орієнтовне увімкнення о $timeStr (через ${profile.warnOnMins} хв)"
                     val voiceKey = "on_${profile.warnOnMins}"
@@ -974,6 +1026,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                             slotRequestOffset = nextAlarmIdx++,
                             triggerAtMs = warnAtMs,
                             uniqueKey = warnKey,
+                            eventKey = evKey,
                             title = title,
                             body = body,
                             kind = "on",
@@ -995,6 +1048,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                                 appCtx = appCtx,
                                 prefs = prefs,
                                 uniqueKey = warnKey,
+                                eventKey = evKey,
                                 title = title,
                                 body = "Підчерга $q: орієнтовне увімкнення о $timeStr (через ~$minsLeft хв)",
                                 kind = "on",
@@ -1298,7 +1352,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             appCtx: Context,
             prefs: SharedPreferences,
             profile: AddressProfile,
-            tgForecast: TgForecast
+            tgForecast: TgForecast,
+            expectedTomorrowDdMm: String
         ) {
             if (!tgForecast.isStrictlyForTomorrow) return
 
@@ -1312,17 +1367,17 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             val slots = parseIntervalsToSlots(intervalsText)
             prefs.edit().putString(KEY_TG_PRELIMINARY_SLOTS, JSONArray(slots.toList()).toString()).apply()
 
-            val dateTag = tgForecast.detectedDateDdMm ?: "tomorrow"
-            val sig = "bg_tg_${profile.id}_${tgForecast.postId}_${dateTag}_${q}_$intervalsText"
-            val dateSuffix = tgForecast.detectedDateDdMm?.let { " на $it" } ?: ""
+            val dateTag = tgForecast.detectedDateDdMm ?: expectedTomorrowDdMm
+            val sig = "bg_tg_${tgForecast.postId}_$dateTag"
             deliverOnce(
                 appCtx = appCtx,
                 prefs = prefs,
                 uniqueKey = sig,
-                title = "${profile.tabName}: Прогноз ГПВ$dateSuffix з Telegram ($q)",
-                body = "Підчерга $q: $intervalsText",
-                kind = "tomorrow",
-                voiceKey = "tomorrow",
+                eventKey = "forecast_$dateTag",
+                title = "ГПВ Мик Обл • Прогноз (Telegram)",
+                body = "З'явився прогноз по графіку на завтра з офіційного телеграм каналу",
+                kind = "forecast",
+                voiceKey = "none",
                 subqueue = q
             )
         }
@@ -1440,13 +1495,22 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             }
         }
 
+        private data class WorkRow(
+            val id: String,
+            val startAt: String,
+            val finishAt: String,
+            val reason: String,
+            val isEmerg: Boolean
+        )
+
         private fun processWorksForProfile(
             appCtx: Context,
             prefs: SharedPreferences,
             profile: AddressProfile
         ) {
             try {
-                val nowSec = System.currentTimeMillis() / 1000L
+                val nowMs = System.currentTimeMillis()
+                val nowSec = nowMs / 1000L
                 val payload = JSONObject().apply {
                     put("page", 1)
                     put("perPage", 30)
@@ -1459,6 +1523,9 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 val root = JSONObject(rawResp)
                 val dataArr = root.optJSONArray("data") ?: return
 
+                val emergList = mutableListOf<WorkRow>()
+                val plannedList = mutableListOf<WorkRow>()
+
                 for (i in 0 until dataArr.length()) {
                     val row = dataArr.optJSONObject(i) ?: continue
                     val rawType = row.optString("type", "").uppercase(Locale.US).trim()
@@ -1470,34 +1537,60 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                         continue
                     }
 
-                    val workId = row.optString("id", "")
                     val startAt = row.optString("start_at", "")
                     val finishAt = row.optString("finish_at", "")
-                    val isEmerg = lower.contains("emerg") || lower.contains("авар") || lower.contains("пошкодж")
-                    val workSig = "bg_work_${profile.id}_${profile.domId}_${workId}_${startAt}_${finishAt}_$reason"
+                    val finishMs = parseTimestampToMillis(finishAt)
+                    if (finishMs != null && finishMs < nowMs) {
+                        continue
+                    }
 
-                    val title = if (isEmerg) {
-                        "${profile.tabName}: Аварійні роботи"
-                    } else {
-                        "${profile.tabName}: Планові роботи"
-                    }
-                    val reasonText = reason.ifBlank { "Перерва в електропостачанні" }
-                    val windowText = formatWorkWindow(startAt, finishAt)
-                    val body = if (windowText.isNotBlank()) {
-                        "$reasonText ($windowText)"
-                    } else {
-                        reasonText
-                    }
-                    val voiceKey = if (isEmerg) "emergency_work" else "planned_work"
+                    val workId = row.optString("id", "")
+                    val isEmerg = lower.contains("emerg") || lower.contains("авар") || lower.contains("пошкодж")
+                    val item = WorkRow(workId, startAt, finishAt, reason, isEmerg)
+                    if (isEmerg) emergList.add(item) else plannedList.add(item)
+                }
+
+                // Групуємо в одне сповіщення на тип робіт, щоб не дублювалось
+                if (emergList.isNotEmpty()) {
+                    val rawSig = emergList.joinToString("|") { "${it.id}_${it.startAt}_${it.finishAt}_${it.reason}" }
+                    val sigHash = rawSig.hashCode()
+                    val first = emergList[0]
+                    val reasonText = first.reason.ifBlank { "Аварійна перерва в електропостачанні" }
+                    val windowText = formatWorkWindow(first.startAt, first.finishAt)
+                    val extra = if (emergList.size > 1) " (+ ще ${emergList.size - 1})" else ""
+                    val body = (if (windowText.isNotBlank()) "$reasonText ($windowText)" else reasonText) + extra
 
                     deliverOnce(
                         appCtx = appCtx,
                         prefs = prefs,
-                        uniqueKey = workSig,
-                        title = title,
+                        uniqueKey = "bg_work_emerg_${profile.id}_${profile.domId}_$sigHash",
+                        eventKey = "work_emerg_${profile.domId}_$sigHash",
+                        title = "${profile.tabName}: Аварійні роботи",
                         body = body,
-                        kind = if (isEmerg) "emergency_work" else "planned_work",
-                        voiceKey = voiceKey,
+                        kind = "emergency_work",
+                        voiceKey = "emergency_work",
+                        subqueue = profile.queue
+                    )
+                }
+
+                if (plannedList.isNotEmpty()) {
+                    val rawSig = plannedList.joinToString("|") { "${it.id}_${it.startAt}_${it.finishAt}_${it.reason}" }
+                    val sigHash = rawSig.hashCode()
+                    val first = plannedList[0]
+                    val reasonText = first.reason.ifBlank { "Планова перерва в електропостачанні" }
+                    val windowText = formatWorkWindow(first.startAt, first.finishAt)
+                    val extra = if (plannedList.size > 1) " (+ ще ${plannedList.size - 1})" else ""
+                    val body = (if (windowText.isNotBlank()) "$reasonText ($windowText)" else reasonText) + extra
+
+                    deliverOnce(
+                        appCtx = appCtx,
+                        prefs = prefs,
+                        uniqueKey = "bg_work_planned_${profile.id}_${profile.domId}_$sigHash",
+                        eventKey = "work_planned_${profile.domId}_$sigHash",
+                        title = "${profile.tabName}: Планові роботи",
+                        body = body,
+                        kind = "planned_work",
+                        voiceKey = "planned_work",
                         subqueue = profile.queue
                     )
                 }
@@ -1509,6 +1602,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             appCtx: Context,
             prefs: SharedPreferences,
             uniqueKey: String,
+            eventKey: String,
             title: String,
             body: String,
             kind: String,
@@ -1525,7 +1619,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 body = body,
                 kind = kind,
                 voiceKey = voiceKey,
-                subqueue = subqueue
+                subqueue = subqueue,
+                eventKey = eventKey
             )
         }
 
@@ -1626,6 +1721,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             try {
                 if (action == ACTION_EXACT_WARNING) {
                     val uniqueKey = intent?.getStringExtra("uniqueKey") ?: ""
+                    val eventKey = intent?.getStringExtra("eventKey") ?: ""
                     val title = intent?.getStringExtra("title") ?: ""
                     val body = intent?.getStringExtra("body") ?: ""
                     val kind = intent?.getStringExtra("kind") ?: "info"
@@ -1645,6 +1741,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                             appCtx = appCtx,
                             prefs = prefs,
                             uniqueKey = uniqueKey,
+                            eventKey = eventKey,
                             title = title,
                             body = body,
                             kind = kind,
