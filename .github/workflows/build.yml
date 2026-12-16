@@ -22,22 +22,19 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Copy ic_launcher.png into mipmap and drawable resources
+      - name: Prepare app icons from drawable
         run: |
-          if [ -f "ic_launcher.png" ]; then
-            for dir in \
-              app/src/main/res/mipmap-mdpi \
-              app/src/main/res/mipmap-hdpi \
-              app/src/main/res/mipmap-xhdpi \
-              app/src/main/res/mipmap-xxhdpi \
-              app/src/main/res/mipmap-xxxhdpi \
-              app/src/main/res/drawable
-            do
+          SRC="app/src/main/res/drawable/ic_launcher.png"
+          if [ -f "$SRC" ]; then
+            sudo apt-get update && sudo apt-get install -y imagemagick
+            
+            declare -A sizes=( ["mdpi"]=48 ["hdpi"]=72 ["xhdpi"]=96 ["xxhdpi"]=144 ["xxxhdpi"]=192 )
+            for density in "${!sizes[@]}"; do
+              size="${sizes[$density]}"
+              dir="app/src/main/res/mipmap-$density"
               mkdir -p "$dir"
-              cp -f ic_launcher.png "$dir/ic_launcher.png"
-              if [[ "$dir" == *mipmap* ]]; then
-                cp -f ic_launcher.png "$dir/ic_launcher_round.png"
-              fi
+              magick "$SRC" -resize "${size}x${size}" -define png:format=png32 "$dir/ic_launcher.png"
+              magick "$SRC" -resize "${size}x${size}" -define png:format=png32 "$dir/ic_launcher_round.png"
             done
           fi
 
