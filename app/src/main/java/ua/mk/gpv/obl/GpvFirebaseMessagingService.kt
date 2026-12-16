@@ -47,12 +47,21 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
         val kind = remoteMessage.data["kind"] ?: remoteMessage.data["type"] ?: "info"
         val voiceKey = remoteMessage.data["voiceKey"] ?: remoteMessage.data["voice_key"] ?: kind
         val subqueue = remoteMessage.data["subqueue"] ?: ""
+        val eventKey = remoteMessage.data["eventKey"] ?: ""
 
         if (!shouldDeliverPushForConfig(applicationContext, kind, subqueue)) {
             return
         }
 
-        handleIncomingAlert(applicationContext, title, body, kind, voiceKey, subqueue)
+        handleIncomingAlert(
+            context = applicationContext,
+            title = title,
+            body = body,
+            kind = kind,
+            voiceKey = voiceKey,
+            subqueue = subqueue,
+            eventKey = eventKey
+        )
 
         if (kind == "changed" || kind == "schedule_change" || kind == "tomorrow" || kind == "forecast" || kind == "tg_live") {
             MinuteCheckReceiver.refreshFromPushAsync(applicationContext)
@@ -70,7 +79,8 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
         private const val PREFS_NAME = "gpv_prefs"
         private const val KEY_CONFIG_JSON = "monitor_config"
         private const val DEDUP_PREFS_NAME = "gpv_push_dedup"
-        private const val DEDUP_WINDOW_MS = 10 * 60 * 1000L
+        private const val SHORT_DEDUP_WINDOW_MS = 10 * 60 * 1000L
+        private const val LONG_DEDUP_WINDOW_MS = 24 * 60 * 60 * 1000L
 
         private val mainHandler = Handler(Looper.getMainLooper())
         private val notifIdCounter = AtomicInteger(1000)
@@ -126,17 +136,17 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
         }
 
         private fun shouldDeliverPushForConfig(context: Context, kind: String, subqueue: String): Boolean {
-            val cfg = readConfig(context) ?: return true
-            val lowerKind = kind.lowercase().trim()
+            // Доки не обрано адресу (порожній конфіг чи немає вкладок) — ніякі сповіщення не приходять
+            val cfg = readConfig(context) ?: return false
+            val arr = cfg.optJSONArray("addresses") ?: return false
+            if (arr.length() == 0) return false
 
+            val lowerKind = kind.lowercase().trim()
             if (lowerKind == "forecast" || lowerKind == "tg_live" || lowerKind == "tg_tomorrow") {
                 if (!cfg.optBoolean("tgExperimentalOverlay", true)) {
                     return false
                 }
             }
-
-            val arr = cfg.optJSONArray("addresses") ?: return true
-            if (arr.length() == 0) return true
 
             val cleanSq = subqueue.trim()
             var anyActiveTab = false
@@ -178,19 +188,50 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             return if (cfg.optBoolean("voiceEnabled", true)) "voice" else "sound"
         }
 
-        private fun isDuplicateMessage(context: Context, kind: String, subqueue: String, body: String): Boolean {
+        @Synchronized
+        private fun isDuplicateMessage(
+            context: Context,
+            kind: String,
+            subqueue: String,
+            body: String,
+            eventKey: String
+        ): Boolean {
             return try {
                 val prefs = context.applicationContext.getSharedPreferences(DEDUP_PREFS_NAME, Context.MODE_PRIVATE)
                 val now = System.currentTimeMillis()
+                val editor = prefs.edit()
+
+                // 1) Канонічний ключ події (спільний для сервера, фону та екрану)
+                val cleanEvent = eventKey.trim()
+                if (cleanEvent.isNotEmpty()) {
+                    val ttlMs = if (
+                        cleanEvent.startsWith("warn_") ||
+                        cleanEvent.startsWith("tomorrow_") ||
+                        cleanEvent.startsWith("forecast_")
+                    ) {
+                        LONG_DEDUP_WINDOW_MS
+                    } else {
+                        SHORT_DEDUP_WINDOW_MS
+                    }
+                    val evPref = "ev_$cleanEvent"
+                    val prevEvAt = prefs.getLong(evPref, 0L)
+                    if (prevEvAt > 0L && (now - prevEvAt) < ttlMs) {
+                        return true
+                    }
+                    editor.putLong(evPref, now)
+                }
+
+                // 2) Резервна перевірка за вмістом
                 val sig = "${kind.trim().lowercase()}|${subqueue.trim().lowercase()}|${body.trim().hashCode()}"
                 val prevAt = prefs.getLong("sig_$sig", 0L)
-                if (prevAt > 0L && (now - prevAt) < DEDUP_WINDOW_MS) {
+                if (prevAt > 0L && (now - prevAt) < SHORT_DEDUP_WINDOW_MS) {
                     return true
                 }
-                val editor = prefs.edit().putLong("sig_$sig", now)
-                if (prefs.all.size > 40) {
+                editor.putLong("sig_$sig", now)
+
+                if (prefs.all.size > 60) {
                     for ((k, v) in prefs.all) {
-                        if (v is Long && (now - v) > DEDUP_WINDOW_MS) {
+                        if (v is Long && (now - v) > LONG_DEDUP_WINDOW_MS) {
                             editor.remove(k)
                         }
                     }
@@ -326,8 +367,8 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                 raw.contains("emerg") -> R.raw.voice_emergency_work
                 raw.contains("plan") -> R.raw.voice_planned_work
                 raw.contains("work_upd") || raw.contains("work") -> R.raw.voice_work_updated
-                raw.contains("tomorr") || raw.contains("forecast") -> R.raw.voice_tomorrow_added
-                raw.contains("chang") || raw.contains("tg_live") -> R.raw.voice_schedule_changed
+                raw.contains("tomorr") -> R.raw.voice_tomorrow_added
+                raw.contains("chang") -> R.raw.voice_schedule_changed
                 else -> R.raw.voice_schedule_changed
             }
         }
@@ -488,10 +529,11 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             body: String,
             kind: String = "info",
             voiceKey: String = "info",
-            subqueue: String = ""
+            subqueue: String = "",
+            eventKey: String = ""
         ) {
             val appCtx = context.applicationContext
-            if (isDuplicateMessage(appCtx, kind, subqueue, body)) {
+            if (isDuplicateMessage(appCtx, kind, subqueue, body, eventKey)) {
                 return
             }
 
@@ -505,6 +547,15 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
 
             val quiet = isQuietTimeNow(appCtx)
             val mode = getAlertMode(appCtx)
+            val lowerKind = kind.lowercase().trim()
+            // Повідомлення з Telegram не озвучуємо — тільки звук і текст
+            val allowVoice = voiceKey.isNotBlank() &&
+                !voiceKey.equals("none", ignoreCase = true) &&
+                lowerKind != "forecast" &&
+                lowerKind != "tg_live" &&
+                lowerKind != "tg_tomorrow"
+
+            val effectiveMode = if (mode == "voice" && !allowVoice) "sound" else mode
 
             val launchIntent = Intent(appCtx, com.mk.gpv.MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -540,7 +591,7 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
 
             wakeScreenBriefly(appCtx)
 
-            when (mode) {
+            when (effectiveMode) {
                 "text" -> {
                     stopActiveAudio(appCtx)
                     val textNotif = NotificationCompat.Builder(appCtx, CHANNEL_TEXT_WAKE_ID)
