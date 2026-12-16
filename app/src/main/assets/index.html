@@ -955,6 +955,8 @@
       changelog: "mk_changelog_entries_v3"
     };
 
+    const HAS_ANDROID_BRIDGE = Boolean(window.AndroidBridge);
+
     let settings = loadSettings();
     let draftAlertMode = settings.alertMode || "voice";
     let savedAddresses = loadSavedAddresses();
@@ -1119,9 +1121,9 @@
             pill.className = "toggle-state-pill on";
             if (btn) btn.textContent = "Змінити";
           } else {
-            pill.textContent = "Є обмеження (може глушити фон)";
+            pill.textContent = "Є обмеження (Батарея -> Необмежено)";
             pill.className = "toggle-state-pill warn";
-            if (btn) btn.textContent = "Вимкнути обмеження";
+            if (btn) btn.textContent = "Відкрити";
           }
         }
       }
@@ -1142,7 +1144,7 @@
           } else {
             const info = window.AndroidBridge.getNextAlarmStatus() || "Очікує розрахунку...";
             alarmPill.textContent = info;
-            alarmPill.className = "toggle-state-pill on";
+            alarmPill.className = savedAddresses.length > 0 ? "toggle-state-pill on" : "toggle-state-pill warn";
             if (alarmBtn) alarmBtn.style.display = "none";
           }
         } else {
@@ -1205,7 +1207,7 @@
     }
 
     function canDeliverForAddress(addr, kind) {
-      if (!addr) return true;
+      if (!addr) return false;
       if (!addr.tabEnabled) return false;
       if (addr.useInterval && !isWithinTimeRange(addr.intervalStart, addr.intervalEnd, new Date())) {
         return false;
@@ -1218,8 +1220,9 @@
 
     function syncConfigToAndroid() {
       const curAddr = getCurrentAddressTab();
+      // Якщо користувач ще не додав жодної адреси — передаємо порожню чергу та порожній масив адрес
       const payload = {
-        queue: selectedQueue,
+        queue: curAddr ? (curAddr.gpv || selectedQueue) : "",
         domId: curAddr ? String(curAddr.domId || "") : "",
         branchId: curAddr ? String(curAddr.branchId || "") : "",
         settlement: curAddr ? curAddr.settlement : "",
@@ -1245,7 +1248,7 @@
     }
 
     function pushScheduleToNativeAlarms(data) {
-      if (!data || !data.today) return;
+      if (!data || !data.today || savedAddresses.length === 0) return;
       if (window.AndroidBridge && typeof window.AndroidBridge.syncScheduleFromWeb === "function") {
         const tm = extractTomorrowBlock(data);
         const hasTm = Boolean(tm && Object.keys(tm).length > 0);
@@ -1536,14 +1539,6 @@
       return normalizeState(rawType);
     }
 
-    function stateHumanName(st) {
-      const norm = normalizeState(st);
-      if (norm === "red") return "Актуальне відключення";
-      if (norm === "planned") return "Заплановане відключення";
-      if (norm === "yellow") return "Можливе відключення / підключення";
-      return "Є світло";
-    }
-
     function formatSlotTime(idx) {
       const startMins = idx * 30;
       const endMins = startMins + 30;
@@ -1717,7 +1712,9 @@
       });
     }
 
+    // В Android сповіщення централізовано шле MinuteCheckReceiver / FCM (без дублювання з WebView)
     function sendOnceNotification(uniqueKey, title, body, kind = "info", voiceKey = "") {
+      if (HAS_ANDROID_BRIDGE) return;
       if (sentNotifs[uniqueKey]) return;
       const curAddr = getCurrentAddressTab();
       if (!canDeliverForAddress(curAddr, kind)) return;
@@ -1727,31 +1724,22 @@
       showSystemNotification(title, body, uniqueKey, kind, voiceKey);
     }
 
-    function detectScheduleChanges(prevSlots, nextSlots, schedId) {
+    function detectScheduleChanges(prevSlots, nextSlots) {
       if (!Array.isArray(prevSlots) || !Array.isArray(nextSlots)) return;
       const nowIdx = getCurrentSlotIndex();
-      const newlyChanged = [];
       const diffSet = new Set();
       for (let i = nowIdx; i < 48; i++) {
         if (normalizeState(prevSlots[i]) !== normalizeState(nextSlots[i])) {
           diffSet.add(i);
-          newlyChanged.push(`${formatSlotTime(i)} (${stateHumanName(nextSlots[i])})`);
         }
       }
       if (diffSet.size > 0) {
         changedSlotIndices = diffSet;
-        const sig = `gpv_change_${schedId || "today"}_${selectedQueue}_${nextSlots.slice(nowIdx).join("")}`;
-        sendOnceNotification(
-          sig,
-          "Зміна по вашій підгрупі",
-          `Підчерга ${selectedQueue}: оновлено інтервали ${newlyChanged.slice(0, 6).join(", ")}`,
-          "changed",
-          "changed"
-        );
       }
     }
 
     function checkUpcomingWarnings(todaySlots, nowDate) {
+      if (HAS_ANDROID_BRIDGE || savedAddresses.length === 0) return;
       const curAddr = getCurrentAddressTab();
       const warnOffEnabled = curAddr ? curAddr.warnOffEnabled : true;
       const warnOffMins = curAddr ? (Number(curAddr.warnOffMins) || 15) : 15;
@@ -1776,8 +1764,8 @@
       if (nextIdx === -1) return;
 
       const nextState = combinedSlots[nextIdx];
-      const nextIsOff = nextState === "red" || nextState === "planned";
-      const nextIsOn = !nextIsOff && curIsOff;
+      const nextIsOff = nextState !== "green" && !curIsOff;
+      const nextIsOn = (nextState === "green" || nextState === "yellow") && curIsOff;
 
       const dayOffset = Math.floor(nextIdx / 48);
       const slotInDay = nextIdx % 48;
@@ -1796,30 +1784,24 @@
       const timeStr = `${String(nextHour).padStart(2, "0")}:${String(nextMin).padStart(2, "0")}`;
       const dayKey = formatDayKey(targetDate);
 
-      if (nextIsOff && warnOffEnabled) {
-        if (minsLeft > 0 && minsLeft <= warnOffMins) {
-          const key = `warn_off_${dayKey}_${selectedQueue}_${nextIdx}`;
-          sendOnceNotification(
-            key,
-            "Попередження про вимкнення",
-            `Підчерга ${selectedQueue}: орієнтовне вимкнення о ${timeStr} (через ~${minsLeft} хв)`,
-            "off",
-            `off_${warnOffMins}`
-          );
-        }
+      if (nextIsOff && warnOffEnabled && minsLeft > 0 && minsLeft <= warnOffMins) {
+        sendOnceNotification(
+          `warn_off_${dayKey}_${selectedQueue}_${nextIdx}`,
+          "Попередження про вимкнення",
+          `Підчерга ${selectedQueue}: орієнтовне вимкнення о ${timeStr} (через ~${minsLeft} хв)`,
+          "off",
+          `off_${warnOffMins}`
+        );
       }
 
-      if (nextIsOn && warnOnEnabled) {
-        if (minsLeft > 0 && minsLeft <= warnOnMins) {
-          const key = `warn_on_${dayKey}_${selectedQueue}_${nextIdx}`;
-          sendOnceNotification(
-            key,
-            "Попередження про увімкнення",
-            `Підчерга ${selectedQueue}: орієнтовне увімкнення о ${timeStr} (через ~${minsLeft} хв)`,
-            "on",
-            `on_${warnOnMins}`
-          );
-        }
+      if (nextIsOn && warnOnEnabled && minsLeft > 0 && minsLeft <= warnOnMins) {
+        sendOnceNotification(
+          `warn_on_${dayKey}_${selectedQueue}_${nextIdx}`,
+          "Попередження про увімкнення",
+          `Підчерга ${selectedQueue}: орієнтовне увімкнення о ${timeStr} (через ~${minsLeft} хв)`,
+          "on",
+          `on_${warnOnMins}`
+        );
       }
     }
 
@@ -2180,11 +2162,9 @@
 
     async function loadSchedule() {
       let prevSlots = null;
-      let prevSchedId = null;
       const slotCache = loadJsonStorage(STORAGE_KEYS.schedule, {});
       if (slotCache && slotCache.byQueue && slotCache.byQueue[selectedQueue]) {
         prevSlots = slotCache.byQueue[selectedQueue];
-        prevSchedId = Array.isArray(slotCache.scheduleIds) ? slotCache.scheduleIds[0] : null;
       }
 
       try {
@@ -2292,31 +2272,18 @@
         fullMap[selectedQueue] = { data: scheduleData, savedAt: nowIso };
         saveJsonStorage(STORAGE_KEYS.fullScheduleMap, fullMap);
 
-        // Одразу передаємо точні слоти в Android для миттєвого планування будильників
         pushScheduleToNativeAlarms(scheduleData);
 
         const nextSlots = (scheduleData.today && scheduleData.today[selectedQueue])
           ? scheduleData.today[selectedQueue].map(normalizeState)
           : Array(48).fill("green");
-        const nextSchedId = todayKey;
-        if (prevSlots && (!prevSchedId || !nextSchedId || prevSchedId === nextSchedId)) {
-          detectScheduleChanges(prevSlots, nextSlots, nextSchedId);
+        if (prevSlots) {
+          detectScheduleChanges(prevSlots, nextSlots);
         }
 
         const byQueue = Object.assign({}, slotCache.byQueue || {}, { [selectedQueue]: nextSlots });
         saveJsonStorage(STORAGE_KEYS.schedule, { scheduleIds: [todayKey], byQueue });
 
-        if (hasValidOfficialTomorrow(scheduleData)) {
-          const tomorrowSlots = getSlotsForDay("tomorrow");
-          const tomorrowSig = `tomorrow_added_${tomorrowKey}_${selectedQueue}_${tomorrowSlots.join("")}`;
-          sendOnceNotification(
-            tomorrowSig,
-            "Додано графік на завтра",
-            `Оприлюднено графік відключень на завтра для підчерги ${selectedQueue}`,
-            "tomorrow",
-            "tomorrow"
-          );
-        }
         renderSchedule();
       } catch (_) {
         applyCachedScheduleFallback();
@@ -2346,30 +2313,28 @@
     }
 
     function notifyWorksChanges(cleanItems, worksCacheKey) {
-      if (!Array.isArray(cleanItems) || !cleanItems.length) return;
+      if (HAS_ANDROID_BRIDGE || !Array.isArray(cleanItems) || !cleanItems.length) return;
       const emerg = cleanItems.filter(isEmergencyWork);
       const planned = cleanItems.filter((w) => !isEmergencyWork(w));
 
       if (emerg.length > 0) {
         const sigE = emerg.map((w) => `${w.id || ""}|${w.startAt}|${w.finishAt}|${w.reason}`).join("||");
-        const keyE = `work_emerg_${worksCacheKey}_${sigE}`;
         sendOnceNotification(
-          keyE,
+          `work_emerg_${worksCacheKey}_${sigE}`,
           "Зміна по АВАРІЙНИМ роботам",
           `${emerg[0].reason || "Аварійне відключення"} (${emerg[0].startAt || "—"} – ${emerg[0].finishAt || "—"})`,
-          "works",
+          "off",
           "emergency_work"
         );
       }
 
       if (planned.length > 0) {
         const sigP = planned.map((w) => `${w.id || ""}|${w.startAt}|${w.finishAt}|${w.reason}`).join("||");
-        const keyP = `work_planned_${worksCacheKey}_${sigP}`;
         sendOnceNotification(
-          keyP,
+          `work_planned_${worksCacheKey}_${sigP}`,
           "Зміна по ЗАПЛАНОВАНИМ роботам",
           `${planned[0].reason || "Планове відключення"} (${planned[0].startAt || "—"} – ${planned[0].finishAt || "—"})`,
-          "works",
+          "off",
           "planned_work"
         );
       }
