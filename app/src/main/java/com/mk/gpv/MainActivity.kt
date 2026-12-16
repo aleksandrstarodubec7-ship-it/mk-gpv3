@@ -252,7 +252,8 @@ class MainActivity : AppCompatActivity() {
             try {
                 val obj = JSONObject(jsonConfig)
                 val q = obj.optString("queue", "")
-                if (q.isNotEmpty()) {
+                val arr = obj.optJSONArray("addresses")
+                if (arr != null && arr.length() > 0 && q.isNotEmpty()) {
                     GpvTopicManager.saveSubqueueAndSubscribe(applicationContext, q)
                 } else {
                     GpvTopicManager.syncSubscriptions(applicationContext)
@@ -339,16 +340,10 @@ class MainActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
             runOnUiThread {
                 try {
-                    val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
-                    if (pm != null && !pm.isIgnoringBatteryOptimizations(packageName)) {
-                        @SuppressLint("BatteryLife")
-                        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                            data = Uri.parse("package:$packageName")
-                        }
-                        startActivity(intent)
-                    } else {
-                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:$packageName")
                     }
+                    startActivity(intent)
                 } catch (_: Exception) {
                     try {
                         startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
