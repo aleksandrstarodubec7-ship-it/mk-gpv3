@@ -41,15 +41,43 @@ jobs:
             done
           fi
 
-      - name: Build Debug APK
+      - name: Decode Release Keystore (if configured)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > app/release.keystore
+            echo "HAS_RELEASE_KEYSTORE=true" >> $GITHUB_ENV
+          else
+            echo "HAS_RELEASE_KEYSTORE=false" >> $GITHUB_ENV
+          fi
+
+      - name: Build APK
+        env:
+          KEYSTORE_FILE: ${{ env.HAS_RELEASE_KEYSTORE == 'true' && format('{0}/app/release.keystore', github.workspace) || '' }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ ! -f "./gradlew" ]; then
             gradle wrapper --no-daemon
           fi
           chmod +x ./gradlew
-          ./gradlew assembleDebug --stacktrace
+          if [ "$HAS_RELEASE_KEYSTORE" = "true" ]; then
+            ./gradlew assembleRelease --stacktrace
+          else
+            ./gradlew assembleDebug --stacktrace
+          fi
 
-      - name: Upload APK Artifact
+      - name: Upload Release APK Artifact
+        if: env.HAS_RELEASE_KEYSTORE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mk-gpv-apk
+          path: app/build/outputs/apk/release/*.apk
+
+      - name: Upload Debug APK Artifact
+        if: env.HAS_RELEASE_KEYSTORE != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: mk-gpv-apk
