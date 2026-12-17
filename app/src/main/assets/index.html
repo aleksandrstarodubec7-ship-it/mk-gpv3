@@ -22,11 +22,12 @@
       --red: #ff2b20;
       --red-bg: rgba(255, 43, 32, 0.92);
       --red-border: #ff8a84;
-      --yellow: #eab308;
-      --yellow-bg: rgba(234, 179, 8, 0.26);
-      --possible: #fde68a;
-      --possible-bg: rgba(254, 240, 138, 0.24);
-      --possible-border: rgba(250, 204, 21, 0.55);
+      --yellow: #facc15;
+      --yellow-bg: rgba(250, 204, 21, 0.22);
+      --yellow-border: rgba(250, 204, 21, 0.58);
+      --possible: #fb923c;
+      --possible-bg: rgba(251, 146, 60, 0.26);
+      --possible-border: rgba(251, 146, 60, 0.7);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -423,7 +424,7 @@
     .status-banner.green { background: var(--green-bg); border-color: rgba(34, 197, 94, 0.45); }
     .status-banner.planned { background: var(--planned-bg); border-color: var(--planned-border); }
     .status-banner.red { background: var(--red-bg); border-color: var(--red-border); }
-    .status-banner.yellow { background: var(--yellow-bg); border-color: rgba(234, 179, 8, 0.55); }
+    .status-banner.yellow { background: var(--yellow-bg); border-color: var(--yellow-border); }
     .status-banner.possible_off { background: var(--possible-bg); border-color: var(--possible-border); }
     .status-top-line {
       display: flex;
@@ -520,8 +521,8 @@
     .slot.green { background: var(--green-bg); color: #86efac; border-color: rgba(34, 197, 94, 0.35); }
     .slot.planned { background: var(--planned-bg); color: #fecaca; border-color: var(--planned-border); }
     .slot.red { background: var(--red-bg); color: #ffffff; border-color: var(--red-border); }
-    .slot.yellow { background: var(--yellow-bg); color: #fde047; border-color: rgba(234, 179, 8, 0.5); }
-    .slot.possible_off { background: var(--possible-bg); color: #fef08a; border-color: var(--possible-border); }
+    .slot.yellow { background: var(--yellow-bg); color: #fef08a; border-color: var(--yellow-border); }
+    .slot.possible_off { background: var(--possible-bg); color: #fed7aa; border-color: var(--possible-border); }
     .slot.changed {
       outline: 2px solid #38bdf8;
       box-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
@@ -549,8 +550,8 @@
     .dot.g { background: var(--green); }
     .dot.p { background: #b91c1c; }
     .dot.r { background: var(--red); }
-    .dot.y { background: var(--yellow); }
-    .dot.pos { background: #facc15; }
+    .dot.y { background: #facc15; }
+    .dot.pos { background: #fb923c; }
     .tg-forecast-box {
       margin-top: 12px;
       padding: 12px 14px;
@@ -651,7 +652,7 @@
       min-height: 58px;
       cursor: pointer;
     }
-    .ad-slide-img { width: 100%; max-height: 82px; object-fit: cover; border-radius: 8px; display: block; }
+    .ad-slide-img { width: 100%; max-height: 92px; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto; }
     .ad-info { display: flex; flex-direction: column; gap: 2px; }
     .ad-title { font-size: 0.9rem; font-weight: 700; color: #f8fafc; }
     .ad-desc { font-size: 0.78rem; color: #cbd5e1; }
@@ -724,7 +725,7 @@
           <span><i class="dot p"></i> Заплановане відключення</span>
           <span><i class="dot r"></i> Актуальне відключення</span>
           <span><i class="dot y"></i> Електропостачання можливе (жовтий)</span>
-          <span><i class="dot pos"></i> Відключення можливе (світло-кремовий)</span>
+          <span><i class="dot pos"></i> Відключення можливе (світло-оранжевий)</span>
         </div>
       </div>
 
@@ -843,7 +844,7 @@
           <div class="toggle-row">
             <div class="toggle-row-left">
               <span class="toggle-label-main">Години «Відключення можливе»</span>
-              <div class="toggle-hint">Повідомить лише на початку і в кінці світло-кремової зони (без спаму кожні 15 хв).</div>
+              <div class="toggle-hint">Повідомить лише на початку і в кінці світло-оранжевої зони (без спаму кожні 15 хв).</div>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="optModalWarnPossibleOff" />
@@ -965,7 +966,7 @@
   <script>
     const OFF_BASE = "https://off.energy.mk.ua";
     const OUTAGE_API_URL = "https://www.energy.mk.ua/outage/api/v1/outage";
-    const ADS_JSON_URL = "https://raw.githubusercontent.com/aleksandrstarodubec7-ship-it/mk-gpv-apk/main/ads.json";
+    const ADS_JSON_URL = "https://raw.githubusercontent.com/aleksandrstarodubec7-ship-it/mk-gpv3/main/ads.json";
     const ADS_REFRESH_TTL_MS = 4 * 60 * 60 * 1000;
     const SUBQUEUES = ["1.1", "1.2", "2.1", "2.2", "3.1", "3.2", "4.1", "4.2", "5.1", "5.2", "6.1", "6.2"];
 
@@ -976,7 +977,7 @@
       schedule: "mk_cached_schedule_live_v3",
       fullScheduleMap: "mk_full_schedule_map_v3",
       fullWorksMap: "mk_full_works_map_v3",
-      bannersCache: "mk_banners_cache_v4",
+      bannersCache: "mk_banners_cache_v5",
       addresses: "mk_saved_addresses_v3",
       settings: "mk_app_settings_v4",
       sentNotifs: "mk_sent_notifications_v3",
@@ -1352,7 +1353,6 @@
       return null;
     }
 
-    // Підтримка всіх інтервалів у рядку підчерги включно з розділеними крапкою з комою ";"
     function parseForecastTextForQueue(text, q) {
       const slots = Array(48).fill("green");
       const escapedQ = String(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -2110,8 +2110,8 @@
         green: { bg: "#14532d", border: "#22c55e", text: "#86efac", label: "Є світло" },
         planned: { bg: "#7f1d1d", border: "#ef4444", text: "#fecaca", label: "Заплановане" },
         red: { bg: "#dc2626", border: "#fca5a5", text: "#ffffff", label: "Актуальне" },
-        yellow: { bg: "#713f12", border: "#eab308", text: "#fde047", label: "Електропостач. можливе" },
-        possible_off: { bg: "#422006", border: "#facc15", text: "#fef08a", label: "Відключення можливе" }
+        yellow: { bg: "#713f12", border: "#facc15", text: "#fef08a", label: "Електропостач. можливе" },
+        possible_off: { bg: "#7c2d12", border: "#fb923c", text: "#fed7aa", label: "Відключення можливе" }
       };
 
       for (let i = 0; i < 48; i++) {
@@ -2142,8 +2142,8 @@
         { color: "#22c55e", text: "Світло є" },
         { color: "#991b1b", text: "Заплановане" },
         { color: "#ff2b20", text: "Актуальне" },
-        { color: "#eab308", text: "Можливе підкл." },
-        { color: "#facc15", text: "Відключення можливе" }
+        { color: "#facc15", text: "Можливе підкл." },
+        { color: "#fb923c", text: "Відключення можливе" }
       ];
       let lx = 20;
       const ly = height - 106;
@@ -2272,7 +2272,7 @@
         });
         let hasTomorrow = false;
 
-        const priorityRank = { green: 0, possible_off: 1, yellow: 2, planned: 3, red: 4 };
+        const priorityRank = { green: 0, yellow: 1, possible_off: 2, planned: 3, red: 4 };
 
         if (Array.isArray(activeList)) {
           activeList.forEach((item) => {
@@ -3103,7 +3103,7 @@
         : "";
 
       if (imgSrc) {
-        body.innerHTML = `<a class="ad-slide" id="adActiveLink" href="${href}"><img class="ad-slide-img" src="${imgSrc}" alt="${slide.title || "Банер"}" /></a>`;
+        body.innerHTML = `<a class="ad-slide" id="adActiveLink" href="${href}"><img class="ad-slide-img" src="${imgSrc}" alt="${slide.title || slide.badge || "Банер"}" /></a>`;
       } else {
         body.innerHTML = `
           <a class="ad-slide" id="adActiveLink" href="${href}">
