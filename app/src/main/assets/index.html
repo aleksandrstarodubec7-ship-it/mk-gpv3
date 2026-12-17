@@ -24,6 +24,9 @@
       --red-border: #ff8a84;
       --yellow: #eab308;
       --yellow-bg: rgba(234, 179, 8, 0.26);
+      --possible: #fde68a;
+      --possible-bg: rgba(254, 240, 138, 0.24);
+      --possible-border: rgba(250, 204, 21, 0.55);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -421,6 +424,7 @@
     .status-banner.planned { background: var(--planned-bg); border-color: var(--planned-border); }
     .status-banner.red { background: var(--red-bg); border-color: var(--red-border); }
     .status-banner.yellow { background: var(--yellow-bg); border-color: rgba(234, 179, 8, 0.55); }
+    .status-banner.possible_off { background: var(--possible-bg); border-color: var(--possible-border); }
     .status-top-line {
       display: flex;
       justify-content: space-between;
@@ -517,6 +521,7 @@
     .slot.planned { background: var(--planned-bg); color: #fecaca; border-color: var(--planned-border); }
     .slot.red { background: var(--red-bg); color: #ffffff; border-color: var(--red-border); }
     .slot.yellow { background: var(--yellow-bg); color: #fde047; border-color: rgba(234, 179, 8, 0.5); }
+    .slot.possible_off { background: var(--possible-bg); color: #fef08a; border-color: var(--possible-border); }
     .slot.changed {
       outline: 2px solid #38bdf8;
       box-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
@@ -545,6 +550,7 @@
     .dot.p { background: #b91c1c; }
     .dot.r { background: var(--red); }
     .dot.y { background: var(--yellow); }
+    .dot.pos { background: #facc15; }
     .tg-forecast-box {
       margin-top: 12px;
       padding: 12px 14px;
@@ -714,10 +720,11 @@
         <div class="tg-live-box" id="tgLiveBox"></div>
         <div class="tg-forecast-box" id="tgForecastBox"></div>
         <div class="legend">
-          <span><i class="dot g"></i> Світло є</span>
-          <span><i class="dot p"></i> Заплановане (темно-червоний)</span>
-          <span><i class="dot r"></i> Актуальне (яскраво-червоний)</span>
-          <span><i class="dot y"></i> Можливе відключення / підключення</span>
+          <span><i class="dot g"></i> Є світло</span>
+          <span><i class="dot p"></i> Заплановане відключення</span>
+          <span><i class="dot r"></i> Актуальне відключення</span>
+          <span><i class="dot y"></i> Електропостачання можливе (жовтий)</span>
+          <span><i class="dot pos"></i> Відключення можливе (світло-кремовий)</span>
         </div>
       </div>
 
@@ -791,7 +798,7 @@
                 <span>до</span>
                 <input type="time" id="inpModalIntervalEnd" value="17:30" disabled />
               </div>
-              <div class="toggle-hint">Зручно, наприклад, для роботи — сповіщення приходитимуть лише у вибрані години.</div>
+              <div class="toggle-hint">Зручно для роботи — сповіщення приходитимуть лише у робочі години.</div>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="optModalUseInterval" />
@@ -808,7 +815,7 @@
                 <option value="30">30 хв</option>
                 <option value="60">60 хв</option>
               </select>
-              <div class="toggle-hint">Завчасно попередить до жовтої зони, щоб встигнути зарядити пристрої чи вимкнути техніку.</div>
+              <div class="toggle-hint">Завчасно попередить до жовтої зони, щоб зарядити пристрої чи вимкнути техніку.</div>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="optModalWarnOff" checked />
@@ -825,7 +832,7 @@
                 <option value="30">30 хв</option>
                 <option value="60">60 хв</option>
               </select>
-              <div class="toggle-hint">Попередить перед поверненням світла (до жовтої зони), наприклад, щоб вимкнути генератор.</div>
+              <div class="toggle-hint">Попередить перед поверненням світла (до жовтої зони), наприклад, щоб заглушити генератор.</div>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="optModalWarnOn" checked />
@@ -835,8 +842,19 @@
 
           <div class="toggle-row">
             <div class="toggle-row-left">
+              <span class="toggle-label-main">Години «Відключення можливе»</span>
+              <div class="toggle-hint">Повідомить лише на початку і в кінці світло-кремової зони (без спаму кожні 15 хв).</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="optModalWarnPossibleOff" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="toggle-row">
+            <div class="toggle-row-left">
               <span class="toggle-label-main">Аварійні та планові роботи за адресою</span>
-              <div class="toggle-hint">Повідомлятиме про аварії та ремонтні роботи саме по вашому будинку (крім графіка ГПВ).</div>
+              <div class="toggle-hint">Повідомлятиме про аварії та ремонтні роботи саме по вашому будинку (крім ГПВ).</div>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="optModalNotifyWorks" checked />
@@ -1057,6 +1075,7 @@
           warnOffMins: Number(raw.warnOffMins) || 15,
           warnOnEnabled: raw.warnOnEnabled !== false,
           warnOnMins: Number(raw.warnOnMins) || 15,
+          warnPossibleOff: Boolean(raw.warnPossibleOff),
           notifyWorks: raw.notifyWorks !== false
         },
         raw,
@@ -1246,6 +1265,7 @@
         warnOffMins: curAddr ? (Number(curAddr.warnOffMins) || 15) : 15,
         warnOnEnabled: curAddr ? Boolean(curAddr.warnOnEnabled) : true,
         warnOnMins: curAddr ? (Number(curAddr.warnOnMins) || 15) : 15,
+        warnPossibleOff: curAddr ? Boolean(curAddr.warnPossibleOff) : false,
         quietEnabled: Boolean(settings.quietEnabled),
         quietStart: settings.quietStart || "22:00",
         quietEnd: settings.quietEnd || "08:00",
@@ -1332,10 +1352,11 @@
       return null;
     }
 
+    // Підтримка всіх інтервалів у рядку підчерги включно з розділеними крапкою з комою ";"
     function parseForecastTextForQueue(text, q) {
       const slots = Array(48).fill("green");
       const escapedQ = String(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const reLine = new RegExp(`(?:^|[\\n\\r,;•|])\\s*(?:підчерга|черга)?\\s*${escapedQ}\\s*[–—:-]\\s*([^\\n\\r;]+)`, "i");
+      const reLine = new RegExp(`(?:^|[\\n\\r])\\s*(?:підчерга|черга)?\\s*${escapedQ}\\s*[–—:-]\\s*([^\\n\\r]+)`, "i");
       const mLine = String(text || "").match(reLine);
       if (!mLine) return slots;
       const reInt = /(\d{1,2}):(\d{2})\s*[–—-]\s*(\d{1,2}):(\d{2})/g;
@@ -1440,6 +1461,7 @@
         document.getElementById("selModalWarnOffMins").value = String(cur.warnOffMins || 15);
         document.getElementById("optModalWarnOn").checked = cur.warnOnEnabled !== false;
         document.getElementById("selModalWarnOnMins").value = String(cur.warnOnMins || 15);
+        document.getElementById("optModalWarnPossibleOff").checked = Boolean(cur.warnPossibleOff);
         document.getElementById("optModalNotifyWorks").checked = cur.notifyWorks !== false;
       } else {
         modalMode = "new";
@@ -1459,6 +1481,7 @@
         document.getElementById("selModalWarnOffMins").value = "15";
         document.getElementById("optModalWarnOn").checked = true;
         document.getElementById("selModalWarnOnMins").value = "15";
+        document.getElementById("optModalWarnPossibleOff").checked = false;
         document.getElementById("optModalNotifyWorks").checked = true;
       }
 
@@ -1511,6 +1534,9 @@
 
     function normalizeState(st) {
       const val = String(st || "").toUpperCase().replace(/-/g, "_").trim();
+      if (val === "POSSIBLE_OUTAGE" || val.includes("POSSIBLE_OUT") || val.includes("OUTAGE_POSSIBLE")) {
+        return "possible_off";
+      }
       if (
         val === "RED" ||
         val.includes("SURE_OFF") ||
@@ -1546,6 +1572,15 @@
 
     function mapApiTypeToSlot(rawType) {
       return normalizeState(rawType);
+    }
+
+    function stateHumanName(st) {
+      const norm = normalizeState(st);
+      if (norm === "possible_off") return "Відключення можливе";
+      if (norm === "red") return "Актуальне відключення";
+      if (norm === "planned") return "Заплановане відключення";
+      if (norm === "yellow") return "Електропостачання можливе";
+      return "Є світло";
     }
 
     function formatSlotTime(idx) {
@@ -1920,8 +1955,10 @@
           : curState === "planned"
             ? `Підчерга ${selectedQueue}: Заплановане відключення`
             : curState === "yellow"
-              ? `Підчерга ${selectedQueue}: Можливе відключення / підключення`
-              : `Підчерга ${selectedQueue}: Світло є`;
+              ? `Підчерга ${selectedQueue}: Електропостачання можливе`
+              : curState === "possible_off"
+                ? `Підчерга ${selectedQueue}: Відключення можливе`
+                : `Підчерга ${selectedQueue}: Світло є`;
 
       let nextIdx = -1;
       for (let i = nowIdx + 1; i < combinedSlots.length; i++) {
@@ -1955,8 +1992,10 @@
             : nextSt === "planned"
               ? "заплановане вимкнення"
               : nextSt === "yellow"
-                ? "можливе відключення / підключення"
-                : "ввімкнення";
+                ? "електропостачання можливе"
+                : nextSt === "possible_off"
+                  ? "відключення можливе"
+                  : "ввімкнення";
         const dayHint = dayOffset > 0 ? " (завтра)" : "";
         sub.textContent = `Наступна зміна (${nextLabel}) о ${nextTimeStr}${dayHint} • Залишилось: ${formatCountdownText(targetDate, now)}${offlineNote}`;
       } else {
@@ -1997,8 +2036,10 @@
             : st === "planned"
               ? "Заплановане"
               : st === "yellow"
-                ? "Можливе відкл./підкл."
-                : "Є світло";
+                ? "Електропостач. можливе"
+                : st === "possible_off"
+                  ? "Відключ. можливе"
+                  : "Є світло";
         const nowPrefix = isNow ? "Зараз • " : "";
         div.innerHTML = `${formatSlotTime(idx)}<span class="slot-state">${nowPrefix}${stateLabel}</span>`;
         grid.appendChild(div);
@@ -2069,7 +2110,8 @@
         green: { bg: "#14532d", border: "#22c55e", text: "#86efac", label: "Є світло" },
         planned: { bg: "#7f1d1d", border: "#ef4444", text: "#fecaca", label: "Заплановане" },
         red: { bg: "#dc2626", border: "#fca5a5", text: "#ffffff", label: "Актуальне" },
-        yellow: { bg: "#713f12", border: "#eab308", text: "#fde047", label: "Можливе відкл./підкл." }
+        yellow: { bg: "#713f12", border: "#eab308", text: "#fde047", label: "Електропостач. можливе" },
+        possible_off: { bg: "#422006", border: "#facc15", text: "#fef08a", label: "Відключення можливе" }
       };
 
       for (let i = 0; i < 48; i++) {
@@ -2092,7 +2134,7 @@
         ctx.font = "bold 20px sans-serif";
         ctx.fillText(formatSlotTime(i), x + cellW / 2, y + 27);
 
-        ctx.font = "600 15px sans-serif";
+        ctx.font = "600 13px sans-serif";
         ctx.fillText(style.label, x + cellW / 2, y + 50);
       }
 
@@ -2100,21 +2142,22 @@
         { color: "#22c55e", text: "Світло є" },
         { color: "#991b1b", text: "Заплановане" },
         { color: "#ff2b20", text: "Актуальне" },
-        { color: "#eab308", text: "Можливе відкл./підкл." }
+        { color: "#eab308", text: "Можливе підкл." },
+        { color: "#facc15", text: "Відключення можливе" }
       ];
-      let lx = 30;
+      let lx = 20;
       const ly = height - 106;
       ctx.textAlign = "left";
-      ctx.font = "600 18px sans-serif";
+      ctx.font = "600 16px sans-serif";
       legendItems.forEach((item) => {
         ctx.beginPath();
-        ctx.arc(lx + 7, ly - 6, 7, 0, Math.PI * 2);
+        ctx.arc(lx + 6, ly - 5, 6, 0, Math.PI * 2);
         ctx.fillStyle = item.color;
         ctx.fill();
 
         ctx.fillStyle = "#e2e8f0";
-        ctx.fillText(item.text, lx + 22, ly);
-        lx += ctx.measureText(item.text).width + 48;
+        ctx.fillText(item.text, lx + 18, ly);
+        lx += ctx.measureText(item.text).width + 26;
       });
 
       const footerY = height - 62;
@@ -2229,7 +2272,7 @@
         });
         let hasTomorrow = false;
 
-        const priorityRank = { green: 0, yellow: 1, planned: 2, red: 3 };
+        const priorityRank = { green: 0, possible_off: 1, yellow: 2, planned: 3, red: 4 };
 
         if (Array.isArray(activeList)) {
           activeList.forEach((item) => {
@@ -2794,6 +2837,7 @@
         warnOffMins: Number(document.getElementById("selModalWarnOffMins").value) || 15,
         warnOnEnabled: document.getElementById("optModalWarnOn").checked,
         warnOnMins: Number(document.getElementById("selModalWarnOnMins").value) || 15,
+        warnPossibleOff: document.getElementById("optModalWarnPossibleOff").checked,
         notifyWorks: document.getElementById("optModalNotifyWorks").checked
       };
 
@@ -3219,3 +3263,4 @@
     setInterval(() => loadBanners(false), ADS_REFRESH_TTL_MS);
   </script>
 </body>
+</html>
