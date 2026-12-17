@@ -7,7 +7,39 @@
       "imageUrl": "https://raw.githubusercontent.com/aleksandrstarodubec7-ship-it/mk-gpv-apk/main/lux.webp",
       "title": "Будівельний магазин «Люкс»",
       "text": "Зателефонувати до магазину",
-      "cta": "Подзвонити",
+      "cta": "Подзвонити",{
+  "intervalMs": 4000,
+  "slides": [
+    {
+      "enabled": true,
+      "badge": "Будівельні матеріали",
+      "image": "https://raw.githubusercontent.com/aleksandrstarodubec7-ship-it/mk-gpv3/main/banner_lux.jpg",
+      "action": "link",
+      "url": "tel:+380983009765"
+    },
+    {
+      "enabled": true,
+      "badge": "Вдячність",
+      "image": "https://raw.githubusercontent.com/aleksandrstarodubec7-ship-it/mk-gpv3/main/banner_zsu.jpg",
+      "action": "none",
+      "url": "#"
+    },
+    {
+      "enabled": true,
+      "badge": "Підтримка проєкту",
+      "image": "https://raw.githubusercontent.com/aleksandrstarodubec7-ship-it/mk-gpv3/main/banner_mono.jpg",
+      "action": "link",
+      "url": "https://send.monobank.ua/"
+    },
+    {
+      "enabled": true,
+      "badge": "Реклама",
+      "image": "https://raw.githubusercontent.com/aleksandrstarodubec7-ship-it/mk-gpv3/main/banner_ad.jpg",
+      "action": "link",
+      "url": "https://t.me/Barmaster123"
+    }
+  ]
+}
       "action": "link",
       "url": "tel:+380983009765"
     },
