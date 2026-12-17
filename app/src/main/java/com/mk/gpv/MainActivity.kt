@@ -124,7 +124,8 @@ class MainActivity : AppCompatActivity() {
                         false
                     } else {
                         try {
-                            startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            val action = if (scheme == "tel") Intent.ACTION_DIAL else Intent.ACTION_VIEW
+                            startActivity(Intent(action, uri))
                         } catch (_: Exception) {
                         }
                         true
@@ -607,7 +608,20 @@ class MainActivity : AppCompatActivity() {
         fun openUrl(url: String) {
             runOnUiThread {
                 try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    val trimmed = url.trim()
+                    if (trimmed.isEmpty()) return@runOnUiThread
+                    val normalized = if (trimmed.matches(Regex("^\\+?\\d[\\d\\s\\-()]{6,}$"))) {
+                        "tel:" + trimmed.replace(Regex("[^\\d+]"), "")
+                    } else {
+                        trimmed
+                    }
+                    val uri = Uri.parse(normalized)
+                    val action = if (uri.scheme?.lowercase() == "tel") {
+                        Intent.ACTION_DIAL
+                    } else {
+                        Intent.ACTION_VIEW
+                    }
+                    startActivity(Intent(action, uri))
                 } catch (_: Exception) {
                 }
             }
