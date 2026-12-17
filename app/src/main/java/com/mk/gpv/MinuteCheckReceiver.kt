@@ -669,6 +669,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             val warnOffMins: Int,
             val warnOnEnabled: Boolean,
             val warnOnMins: Int,
+            val warnPossibleOff: Boolean,
             val notifyWorks: Boolean
         )
 
@@ -697,6 +698,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                         warnOffMins = obj.optInt("warnOffMins", 15).coerceAtLeast(1),
                         warnOnEnabled = obj.optBoolean("warnOnEnabled", true),
                         warnOnMins = obj.optInt("warnOnMins", 15).coerceAtLeast(1),
+                        warnPossibleOff = obj.optBoolean("warnPossibleOff", false),
                         notifyWorks = obj.optBoolean("notifyWorks", true)
                     )
                 )
@@ -769,7 +771,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 val todayMap = mutableMapOf<String, Array<String>>()
                 val tomorrowMap = mutableMapOf<String, Array<String>>()
                 var hasTomorrow = false
-                val rank = mapOf("green" to 0, "yellow" to 1, "planned" to 2, "red" to 3)
+                val rank = mapOf("green" to 0, "possible_off" to 1, "yellow" to 2, "planned" to 3, "red" to 4)
 
                 val aArr = JSONArray(aRaw)
                 for (i in 0 until aArr.length()) {
@@ -886,9 +888,52 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 if (idx < 48) todaySlots[idx] else tomorrowSlots!![idx - 48]
             }
 
-            // Логіка переходів до ЖОВТОЇ зони:
-            // - Вимкнення: перехід із зеленого у жовту/червону/темно-червону зону
-            // - Увімкнення: після червоної/темно-червоної зони перехід у жовту або зелену зону
+            // --- 1. Повідомлення про початок / закінчення годин «Відключення можливе» ---
+            if (profile.warnPossibleOff) {
+                val curIsPossible = combinedSlots[nowIdx] == "possible_off"
+                val prevIsPossible = if (nowIdx > 0) combinedSlots[nowIdx - 1] == "possible_off" else false
+
+                if (curIsPossible && !prevIsPossible && allowNotifications && activeNowByInterval) {
+                    var endPosIdx = nowIdx
+                    while (endPosIdx + 1 < totalSlots && combinedSlots[endPosIdx + 1] == "possible_off") {
+                        endPosIdx++
+                    }
+                    val endHour = (((endPosIdx + 1) * 30) / 60) % 24
+                    val endMin = ((endPosIdx + 1) * 30) % 60
+                    val startHour = ((nowIdx * 30) / 60) % 24
+                    val startMin = (nowIdx * 30) % 60
+                    val rangeText = String.format(Locale.US, "%02d:%02d–%02d:%02d", startHour, startMin, endHour, endMin)
+
+                    val pKey = "possible_start_${scheduleSnapshot.todayKey}_${q}_$nowIdx"
+                    deliverOnce(
+                        appCtx = appCtx,
+                        prefs = prefs,
+                        uniqueKey = "bg_$pKey",
+                        eventKey = pKey,
+                        title = "${profile.tabName}: Можливе відключення",
+                        body = "Підчерга $q: почалися години можливого відключення ($rangeText)",
+                        kind = "possible_off_start",
+                        voiceKey = "possible_off_start",
+                        subqueue = q
+                    )
+                } else if (!curIsPossible && prevIsPossible && !isHardOff(combinedSlots[nowIdx]) && allowNotifications && activeNowByInterval) {
+                    // Якщо після світло-жовтої зони одразу настало планове вимкнення — не спамимо "закінчились"
+                    val pKey = "possible_end_${scheduleSnapshot.todayKey}_${q}_$nowIdx"
+                    deliverOnce(
+                        appCtx = appCtx,
+                        prefs = prefs,
+                        uniqueKey = "bg_$pKey",
+                        eventKey = pKey,
+                        title = "${profile.tabName}: Можливе відключення",
+                        body = "Підчерга $q: закінчилися години можливого відключення",
+                        kind = "possible_off_end",
+                        voiceKey = "possible_off_end",
+                        subqueue = q
+                    )
+                }
+            }
+
+            // --- 2. Логіка точних будильників (вимкнення / увімкнення до жовтої зони) ---
             val curSt = combinedSlots[nowIdx]
             var inOutageCycle = false
             var seenHardOffInCycle = false
@@ -905,12 +950,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     }
                 }
                 if (isHardOff(nextNonYellow)) {
-                    // Вхідна жовта зона перед вимкненням
                     inOutageCycle = true
-                    seenHardOffInCycle = false
-                } else {
-                    // Вихідна жовта зона при увімкненні
-                    inOutageCycle = false
                     seenHardOffInCycle = false
                 }
             }
@@ -924,8 +964,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 var triggerKind = ""
 
                 if (!inOutageCycle) {
-                    if (st != "green") {
-                        // Початок жовтої зони або відключення
+                    // Перехід у жовту або одразу червону зону = початок циклу відключення
+                    if (st == "yellow" || isHardOff(st)) {
                         triggerKind = "off"
                         inOutageCycle = true
                         seenHardOffInCycle = isHardOff(st)
@@ -935,13 +975,11 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                         seenHardOffInCycle = true
                     } else if (st == "yellow") {
                         if (seenHardOffInCycle) {
-                            // Вихідна жовта зона після відключення = орієнтовне увімкнення
                             triggerKind = "on"
                             inOutageCycle = false
                             seenHardOffInCycle = false
                         }
-                    } else {
-                        // Зелена зона після відключення / ізольованої жовтої
+                    } else if (st == "green" || st == "possible_off") {
                         triggerKind = "on"
                         inOutageCycle = false
                         seenHardOffInCycle = false
@@ -1085,25 +1123,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             val liveByQueue: Map<String, TgLiveUpdate>
         )
 
+        // Спочатку шукаємо словесні дати ("18 грудня"), щоб цифри "1.1" не сприймалися як 1 січня
         private fun extractPostDateDdMm(text: String): String? {
-            val fullDateMatch = Regex("""\b([0-3]?\d)[./-]([01]?\d)[./-](20\d{2})\b""").find(text)
-            if (fullDateMatch != null) {
-                val d = fullDateMatch.groupValues[1].toIntOrNull() ?: return null
-                val m = fullDateMatch.groupValues[2].toIntOrNull() ?: return null
-                if (d in 1..31 && m in 1..12) {
-                    return String.format(Locale.US, "%02d.%02d", d, m)
-                }
-            }
-
-            val shortDateMatch = Regex("""\b([0-3]?\d)[./]([01]?\d)\b""").find(text)
-            if (shortDateMatch != null) {
-                val d = shortDateMatch.groupValues[1].toIntOrNull() ?: return null
-                val m = shortDateMatch.groupValues[2].toIntOrNull() ?: return null
-                if (d in 1..31 && m in 1..12) {
-                    return String.format(Locale.US, "%02d.%02d", d, m)
-                }
-            }
-
             val ukMonthMatch = Regex(
                 """\b([0-3]?\d)\s+(січ[а-яіїє']*|лют[а-яіїє']*|бер[а-яіїє']*|квіт[а-яіїє']*|трав[а-яіїє']*|черв[а-яіїє']*|лип[а-яіїє']*|серп[а-яіїє']*|вер[а-яіїє']*|жовт[а-яіїє']*|лист[а-яіїє']*|груд[а-яіїє']*)""",
                 RegexOption.IGNORE_CASE
@@ -1114,6 +1135,15 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 val monthNum = UK_MONTHS.entries.firstOrNull { monthWord.startsWith(it.key) }?.value
                 if (monthNum != null && d in 1..31) {
                     return String.format(Locale.US, "%02d.%02d", d, monthNum)
+                }
+            }
+
+            val fullDateMatch = Regex("""\b([0-3]?\d)[./-]([01]?\d)[./-](20\d{2})\b""").find(text)
+            if (fullDateMatch != null) {
+                val d = fullDateMatch.groupValues[1].toIntOrNull() ?: return null
+                val m = fullDateMatch.groupValues[2].toIntOrNull() ?: return null
+                if (d in 1..31 && m in 1..12) {
+                    return String.format(Locale.US, "%02d.%02d", d, m)
                 }
             }
 
@@ -1188,7 +1218,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     val detectedCmp = ddMmToComparableInt(detectedDate)
 
                     val looksLikeFullSchedule = subqueuesMentioned.size >= 3 &&
-                        (lower.contains("гпв") || lower.contains("погодинних") || lower.contains("прогнозн") || lower.contains("підчерг"))
+                        (lower.contains("гпв") || lower.contains("погодинних") || lower.contains("прогноз") || lower.contains("підчерг"))
 
                     if (looksLikeFullSchedule) {
                         val isTodayOrPastDate = detectedCmp != null && todayCmp != null && detectedCmp <= todayCmp
@@ -1221,8 +1251,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     }
 
                     val isPublishedToday = (postPubDdMm == todayDdMm) || (detectedDate == todayDdMm)
-                    val isForTomorrowOnly = (detectedDate == expectedTomorrowDdMm) || lower.contains("на завтра")
-                    if (!isPublishedToday || isForTomorrowOnly) continue
+                    val isTomorrowOnly = (detectedDate == expectedTomorrowDdMm) || lower.contains("на завтра")
+                    if (!isPublishedToday || isTomorrowOnly) continue
 
                     val isDisconnect = lower.contains("відключ") || lower.contains("вимкн") ||
                         lower.contains("знеструм") || lower.contains("вимушен")
@@ -1339,9 +1369,10 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             return result
         }
 
+        // Захоплюємо весь рядок підчерги включно з інтервалами через крапку з комою ";"
         private fun extractSlotsForQueueFromText(text: String, queue: String): Array<String>? {
             val escapedQ = Regex.escape(queue)
-            val lineRegex = Regex("""(?:^|[\n\r,;•|])\s*(?:підчерга|черга)?\s*$escapedQ\s*[–—:-]\s*([^\n\r;]+)""", RegexOption.IGNORE_CASE)
+            val lineRegex = Regex("""(?:^|[\n\r])\s*(?:підчерга|черга)?\s*$escapedQ\s*[–—:-]\s*([^\n\r]+)""", RegexOption.IGNORE_CASE)
             val lineMatch = lineRegex.find(text) ?: return null
             val intervalsText = lineMatch.groupValues[1].trim()
             if (intervalsText.isEmpty()) return null
@@ -1358,13 +1389,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             if (!tgForecast.isStrictlyForTomorrow) return
 
             val q = profile.queue
-            val escapedQ = Regex.escape(q)
-            val lineRegex = Regex("""(?:^|[\n\r,;•|])\s*(?:підчерга|черга)?\s*$escapedQ\s*[–—:-]\s*([^\n\r;]+)""", RegexOption.IGNORE_CASE)
-            val lineMatch = lineRegex.find(tgForecast.text) ?: return
-            val intervalsText = lineMatch.groupValues[1].trim()
-            if (intervalsText.isEmpty()) return
-
-            val slots = parseIntervalsToSlots(intervalsText)
+            val slots = extractSlotsForQueueFromText(tgForecast.text, q) ?: return
             prefs.edit().putString(KEY_TG_PRELIMINARY_SLOTS, JSONArray(slots.toList()).toString()).apply()
 
             val dateTag = tgForecast.detectedDateDdMm ?: expectedTomorrowDdMm
@@ -1550,7 +1575,6 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     if (isEmerg) emergList.add(item) else plannedList.add(item)
                 }
 
-                // Групуємо в одне сповіщення на тип робіт, щоб не дублювалось
                 if (emergList.isNotEmpty()) {
                     val rawSig = emergList.joinToString("|") { "${it.id}_${it.startAt}_${it.finishAt}_${it.reason}" }
                     val sigHash = rawSig.hashCode()
@@ -1624,9 +1648,11 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             )
         }
 
+        // Розпізнаємо новий статус POSSIBLE_OUTAGE окремим кольором possible_off (світло-кремовий)
         private fun normalizeSlotState(raw: String): String {
             val v = raw.uppercase(Locale.US).replace("-", "_").trim()
             return when {
+                v == "POSSIBLE_OUTAGE" || v.contains("POSSIBLE_OUT") || v.contains("OUTAGE_POSSIBLE") -> "possible_off"
                 v == "RED" || v.contains("SURE_OFF") || v == "CURRENT" || v.contains("ACTUAL") || v.contains("EMERG") -> "red"
                 v == "PLANNED" || v == "OFF" || v == "ITEM_OFF" || v.contains("OUTAGE") || v.contains("PLAN") -> "planned"
                 v == "YELLOW" || v.contains("PROBABLY") || v.contains("POSSIBLE") -> "yellow"
