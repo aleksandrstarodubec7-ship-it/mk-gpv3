@@ -136,7 +136,6 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
         }
 
         private fun shouldDeliverPushForConfig(context: Context, kind: String, subqueue: String): Boolean {
-            // Доки не обрано адресу (порожній конфіг чи немає вкладок) — ніякі сповіщення не приходять
             val cfg = readConfig(context) ?: return false
             val arr = cfg.optJSONArray("addresses") ?: return false
             if (arr.length() == 0) return false
@@ -201,13 +200,13 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                 val now = System.currentTimeMillis()
                 val editor = prefs.edit()
 
-                // 1) Канонічний ключ події (спільний для сервера, фону та екрану)
                 val cleanEvent = eventKey.trim()
                 if (cleanEvent.isNotEmpty()) {
                     val ttlMs = if (
                         cleanEvent.startsWith("warn_") ||
                         cleanEvent.startsWith("tomorrow_") ||
-                        cleanEvent.startsWith("forecast_")
+                        cleanEvent.startsWith("forecast_") ||
+                        cleanEvent.startsWith("possible_")
                     ) {
                         LONG_DEDUP_WINDOW_MS
                     } else {
@@ -221,7 +220,6 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                     editor.putLong(evPref, now)
                 }
 
-                // 2) Резервна перевірка за вмістом
                 val sig = "${kind.trim().lowercase()}|${subqueue.trim().lowercase()}|${body.trim().hashCode()}"
                 val prevAt = prefs.getLong("sig_$sig", 0L)
                 if (prevAt > 0L && (now - prevAt) < SHORT_DEDUP_WINDOW_MS) {
@@ -352,6 +350,9 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
         private fun resolveVoiceResId(keyOrKind: String): Int {
             val raw = keyOrKind.lowercase().trim()
             return when {
+                raw == "possible_off_start" || raw == "voice_possible_off_start" -> R.raw.voice_possible_off_start
+                raw == "possible_off_end" || raw == "voice_possible_off_end" -> R.raw.voice_possible_off_end
+
                 raw == "off_10" || raw == "voice_off_10" -> R.raw.voice_off_10
                 raw == "off_15" || raw == "voice_off_15" -> R.raw.voice_off_15
                 raw == "off_30" || raw == "voice_off_30" -> R.raw.voice_off_30
@@ -548,7 +549,7 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             val quiet = isQuietTimeNow(appCtx)
             val mode = getAlertMode(appCtx)
             val lowerKind = kind.lowercase().trim()
-            // Повідомлення з Telegram не озвучуємо — тільки звук і текст
+
             val allowVoice = voiceKey.isNotBlank() &&
                 !voiceKey.equals("none", ignoreCase = true) &&
                 lowerKind != "forecast" &&
