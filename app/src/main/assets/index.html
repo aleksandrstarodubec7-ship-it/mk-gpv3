@@ -136,7 +136,7 @@
       padding: 0 20px;
       font-weight: 800;
     }
-    .btn-ghost { background: var(--card-2); color: var(--text); font-size: 0.84rem; height: 34px; padding: 0 11px; }
+    .btn-ghost { background: var(--card-2); color: var(--text); font-size: 0.84rem; height: 34px; padding: 0 11px; flex-shrink: 0; }
     .btn-win-close {
       width: 36px;
       height: 36px;
@@ -249,8 +249,10 @@
     .toggle-row-left {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
+      flex: 1;
+      min-width: 0;
     }
     .toggle-label-main {
       font-size: 0.9rem;
@@ -258,6 +260,7 @@
       color: var(--text);
     }
     .toggle-hint {
+      width: 100%;
       font-size: 0.78rem;
       color: var(--muted);
       line-height: 1.35;
@@ -768,6 +771,7 @@
           <div class="toggle-row-left">
             <span class="toggle-label-main">Активність цієї вкладки</span>
             <span class="toggle-state-pill on" id="pillModalTabEnabled">Увімкнено</span>
+            <div class="toggle-hint">Вимкніть, якщо тимчасово не хочете отримувати сповіщення саме для цієї адреси.</div>
           </div>
           <label class="toggle-switch">
             <input type="checkbox" id="optModalTabEnabled" checked />
@@ -787,6 +791,7 @@
                 <span>до</span>
                 <input type="time" id="inpModalIntervalEnd" value="17:30" disabled />
               </div>
+              <div class="toggle-hint">Зручно, наприклад, для роботи — сповіщення приходитимуть лише у вибрані години.</div>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="optModalUseInterval" />
@@ -803,6 +808,7 @@
                 <option value="30">30 хв</option>
                 <option value="60">60 хв</option>
               </select>
+              <div class="toggle-hint">Завчасно попередить до жовтої зони, щоб встигнути зарядити пристрої чи вимкнути техніку.</div>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="optModalWarnOff" checked />
@@ -819,6 +825,7 @@
                 <option value="30">30 хв</option>
                 <option value="60">60 хв</option>
               </select>
+              <div class="toggle-hint">Попередить перед поверненням світла (до жовтої зони), наприклад, щоб вимкнути генератор.</div>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="optModalWarnOn" checked />
@@ -829,6 +836,7 @@
           <div class="toggle-row">
             <div class="toggle-row-left">
               <span class="toggle-label-main">Аварійні та планові роботи за адресою</span>
+              <div class="toggle-hint">Повідомлятиме про аварії та ремонтні роботи саме по вашому будинку (крім графіка ГПВ).</div>
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="optModalNotifyWorks" checked />
@@ -854,7 +862,7 @@
             <button type="button" class="mode-pill-btn" data-mode="sound">🔔 Текст + сигнал</button>
             <button type="button" class="mode-pill-btn active" data-mode="voice">🗣 Текст + голос</button>
           </div>
-          <div class="toggle-hint">Попередження за 10/15/30/60 хв працюють у будь-якому обраному режимі (навіть без голосу).</div>
+          <div class="toggle-hint">Текстові повідомлення приходять у будь-якому разі. Попередження за 10/15/30/60 хв працюють навіть без голосу.</div>
         </div>
 
         <div class="toggle-row">
@@ -866,7 +874,7 @@
               <span>до</span>
               <input type="time" id="inpQuietEnd" value="08:00" />
             </div>
-            <div class="toggle-hint" style="width: 100%;">У тихі години приходять лише текстові сповіщення без звуку, вібрації та пробудження екрану.</div>
+            <div class="toggle-hint">У тихі години приходять лише текстові сповіщення — без звуку, вібрації та пробудження екрану.</div>
           </div>
           <label class="toggle-switch">
             <input type="checkbox" id="optQuietEnabled" />
@@ -875,7 +883,7 @@
         </div>
 
         <div class="toggle-row">
-          <div class="toggle-row-left" style="flex: 1;">
+          <div class="toggle-row-left">
             <span class="toggle-label-main">🧪 Накладання прогнозів та змін з Telegram @mk_energy_ua (експериментально)</span>
             <div class="toggle-hint">Малює прогноз на завтра з Telegram до виходу на офіційному сайті та накладає оперативні зміни по підгрупах на сьогодні.</div>
           </div>
@@ -887,16 +895,18 @@
 
         <div class="toggle-row" id="batteryOptRow">
           <div class="toggle-row-left">
-            <span class="toggle-label-main">🔋 Фонова робота (Samsung / батарея)</span>
+            <span class="toggle-label-main">🔋 Робота у фоні (Батарея)</span>
             <span class="toggle-state-pill warn" id="batteryStatusPill">Перевірка...</span>
+            <div class="toggle-hint">Для того щоб гарантовано приходили сповіщення при закритому додатку і заблокованому телефоні! Натисніть і підтвердіть «Дозволити».</div>
           </div>
-          <button type="button" class="btn-ghost" id="btnFixBattery">Налаштувати</button>
+          <button type="button" class="btn-ghost" id="btnFixBattery">Увімкнути</button>
         </div>
 
         <div class="toggle-row" id="alarmStatusRow" style="display: none;">
           <div class="toggle-row-left">
             <span class="toggle-label-main">⏰ Найближче авто-нагадування</span>
             <span class="toggle-state-pill on" id="alarmStatusPill">Перевірка...</span>
+            <div class="toggle-hint">Показує точний час наступного локального нагадування за 10/15/30/60 хв, яке спрацює навіть у сні.</div>
           </div>
           <button type="button" class="btn-ghost" id="btnAllowExactAlarm" style="display: none;">Дозволити</button>
         </div>
@@ -1119,11 +1129,11 @@
           if (ignored) {
             pill.textContent = "Необмежено ✓";
             pill.className = "toggle-state-pill on";
-            if (btn) btn.textContent = "Змінити";
+            if (btn) btn.textContent = "Перевірити";
           } else {
-            pill.textContent = "Є обмеження (Батарея -> Необмежено)";
+            pill.textContent = "Обмежено (вимкніть!)";
             pill.className = "toggle-state-pill warn";
-            if (btn) btn.textContent = "Відкрити";
+            if (btn) btn.textContent = "Увімкнути";
           }
         }
       }
@@ -1220,7 +1230,6 @@
 
     function syncConfigToAndroid() {
       const curAddr = getCurrentAddressTab();
-      // Якщо користувач ще не додав жодної адреси — передаємо порожню чергу та порожній масив адрес
       const payload = {
         queue: curAddr ? (curAddr.gpv || selectedQueue) : "",
         domId: curAddr ? String(curAddr.domId || "") : "",
@@ -1712,7 +1721,6 @@
       });
     }
 
-    // В Android сповіщення централізовано шле MinuteCheckReceiver / FCM (без дублювання з WebView)
     function sendOnceNotification(uniqueKey, title, body, kind = "info", voiceKey = "") {
       if (HAS_ANDROID_BRIDGE) return;
       if (sentNotifs[uniqueKey]) return;
@@ -3211,4 +3219,3 @@
     setInterval(() => loadBanners(false), ADS_REFRESH_TTL_MS);
   </script>
 </body>
-</html>
