@@ -284,7 +284,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                             tgLiveMap = tgLiveMap,
                             now = calToday,
                             kyivZone = kyivZone,
-                            allowNotifications = true
+                            allowNotifications = false
                         )
                     } catch (_: Exception) {
                     }
@@ -1700,11 +1700,11 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             )
         }
 
-        // Розпізнаємо статус POSSIBLE_OUTAGE окремим кольором possible_off (світло-оранжевий)
+        // Розпізнаємо статус POSSIBLE_OUTAGE та POSSIBLE_OFF окремим кольором possible_off (світло-оранжевий)
         private fun normalizeSlotState(raw: String): String {
             val v = raw.uppercase(Locale.US).replace("-", "_").trim()
             return when {
-                v == "POSSIBLE_OUTAGE" || v.contains("POSSIBLE_OUT") || v.contains("OUTAGE_POSSIBLE") -> "possible_off"
+                v == "POSSIBLE_OFF" || v == "POSSIBLE_OUTAGE" || v.contains("POSSIBLE_OUT") || v.contains("OUTAGE_POSSIBLE") -> "possible_off"
                 v == "RED" || v.contains("SURE_OFF") || v == "CURRENT" || v.contains("ACTUAL") || v.contains("EMERG") -> "red"
                 v == "PLANNED" || v == "OFF" || v == "ITEM_OFF" || v.contains("OUTAGE") || v.contains("PLAN") -> "planned"
                 v == "YELLOW" || v.contains("PROBABLY") || v.contains("POSSIBLE") -> "yellow"
