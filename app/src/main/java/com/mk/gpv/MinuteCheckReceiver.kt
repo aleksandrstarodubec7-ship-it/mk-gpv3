@@ -42,6 +42,8 @@ class MinuteCheckReceiver : BroadcastReceiver() {
         private const val KEY_NEXT_ALARM_INFO = "next_exact_alarm_info"
         private const val KEY_LAST_CLEANUP_AT = "last_sent_cleanup_at"
         private const val KEY_WARNING_ALARM_COUNT = "exact_warning_alarm_count"
+        private const val KEY_LAST_UPDATE_CHECK_DAY = "last_nightly_update_check_day"
+        private const val KEY_NOTIFIED_UPDATE_VERSION = "last_notified_update_version"
 
         private const val OFF_BASE = "https://off.energy.mk.ua"
         private const val OUTAGE_API = "https://www.energy.mk.ua/outage/api/v1/outage"
@@ -310,6 +312,55 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             }
         }
 
+        private fun checkNightlyAppUpdateIfNeeded(
+            appCtx: Context,
+            prefs: SharedPreferences,
+            now: Calendar,
+            todayKey: String
+        ) {
+            try {
+                val hour = now.get(Calendar.HOUR_OF_DAY)
+                if (hour < 2) return
+                val lastCheckDay = prefs.getString(KEY_LAST_UPDATE_CHECK_DAY, "") ?: ""
+                if (lastCheckDay == todayKey) return
+
+                val raw = httpGet("${MainActivity.UPDATE_JSON_URL}?_=${System.currentTimeMillis()}") ?: return
+                val json = JSONObject(raw)
+                prefs.edit().putString(KEY_LAST_UPDATE_CHECK_DAY, todayKey).apply()
+
+                val remoteCode = json.optLong("versionCode", 0L)
+                val remoteName = json.optString("versionName", "").trim().ifBlank { remoteCode.toString() }
+                val apkUrl = json.optString("apkUrl", "").trim()
+                val notes = json.optString("notes", "").trim()
+                if (remoteCode <= 0L || apkUrl.isEmpty()) return
+
+                val info = appCtx.packageManager.getPackageInfo(appCtx.packageName, 0)
+                val curCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    info.longVersionCode
+                } else {
+                    @Suppress("DEPRECATION")
+                    info.versionCode.toLong()
+                }
+                if (remoteCode <= curCode) return
+
+                val notifiedVer = prefs.getLong(KEY_NOTIFIED_UPDATE_VERSION, 0L)
+                if (remoteCode <= notifiedVer) return
+
+                prefs.edit().putLong(KEY_NOTIFIED_UPDATE_VERSION, remoteCode).apply()
+                val body = if (notes.isNotEmpty()) {
+                    "$notes • Натисніть, щоб оновити"
+                } else {
+                    "Натисніть, щоб відкрити застосунок та оновити"
+                }
+                GpvFirebaseMessagingService.showAppUpdateNotification(
+                    appCtx,
+                    "Доступне оновлення застосунку (v$remoteName)",
+                    body
+                )
+            } catch (_: Exception) {
+            }
+        }
+
         private fun jsonToQueueSlotsMap(raw: String): Map<String, Array<String>> {
             val out = mutableMapOf<String, Array<String>>()
             if (raw.isBlank()) return out
@@ -458,6 +509,12 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 val nowMs = System.currentTimeMillis()
                 cleanupOldSentKeysIfNeeded(prefs, nowMs)
 
+                val kyivZone = TimeZone.getTimeZone("Europe/Kyiv")
+                val now = Calendar.getInstance(kyivZone)
+                val todayKey = formatDayKey(now)
+
+                checkNightlyAppUpdateIfNeeded(appCtx, prefs, now, todayKey)
+
                 val rawCfg = prefs.getString("monitor_config", null) ?: return
                 val cfg = try {
                     JSONObject(rawCfg)
@@ -474,9 +531,6 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                     return
                 }
 
-                val kyivZone = TimeZone.getTimeZone("Europe/Kyiv")
-                val now = Calendar.getInstance(kyivZone)
-                val todayKey = formatDayKey(now)
                 val todayDdMm = String.format(
                     Locale.US,
                     "%02d.%02d",
