@@ -49,6 +49,17 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
         val subqueue = remoteMessage.data["subqueue"] ?: ""
         val eventKey = remoteMessage.data["eventKey"] ?: ""
 
+        if (kind.equals("app_update", ignoreCase = true)) {
+            showAppUpdateNotification(applicationContext, title, body)
+            try {
+                applicationContext.sendBroadcast(
+                    Intent(ACTION_CHECK_APP_UPDATE).setPackage(applicationContext.packageName)
+                )
+            } catch (_: Exception) {
+            }
+            return
+        }
+
         if (!shouldDeliverPushForConfig(applicationContext, kind, subqueue)) {
             return
         }
@@ -70,12 +81,14 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
 
     companion object {
         const val ACTION_ALERT_SAVED = "ua.mk.gpv.obl.ACTION_ALERT_SAVED"
+        const val ACTION_CHECK_APP_UPDATE = "ua.mk.gpv.obl.ACTION_CHECK_APP_UPDATE"
 
         const val CHANNEL_VOICE_ID = "gpv_voice_alerts_v6"
         const val CHANNEL_SOUND_ID = "gpv_sound_alerts_v6"
         const val CHANNEL_TEXT_WAKE_ID = "gpv_text_wake_v6"
         const val CHANNEL_SILENT_ID = "gpv_silent_alerts_v6"
 
+        private const val NOTIF_ID_APP_UPDATE = 9901
         private const val PREFS_NAME = "gpv_prefs"
         private const val KEY_CONFIG_JSON = "monitor_config"
         private const val DEDUP_PREFS_NAME = "gpv_push_dedup"
@@ -345,6 +358,58 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                 }
                 manager.createNotificationChannel(soundChannel)
             }
+        }
+
+        fun showAppUpdateNotification(context: Context, title: String, body: String) {
+            val appCtx = context.applicationContext
+            ensureChannels(appCtx)
+
+            val launchIntent = Intent(appCtx, com.mk.gpv.MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("check_app_update", true)
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                appCtx,
+                NOTIF_ID_APP_UPDATE,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val manager = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val quiet = isQuietTimeNow(appCtx)
+            val mode = getAlertMode(appCtx)
+
+            val channelId = when {
+                quiet -> CHANNEL_SILENT_ID
+                mode == "text" -> CHANNEL_TEXT_WAKE_ID
+                else -> CHANNEL_SOUND_ID
+            }
+
+            val builder = NotificationCompat.Builder(appCtx, channelId)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+
+            if (quiet) {
+                builder.setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setSilent(true)
+                    .setSound(null)
+                    .setVibrate(null)
+            } else {
+                builder.setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                if (mode == "text") {
+                    builder.setSound(null).setVibrate(null)
+                } else {
+                    val defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                    builder.setSound(defaultSoundUri)
+                }
+            }
+
+            manager.notify(NOTIF_ID_APP_UPDATE, builder.build())
         }
 
         private fun resolveVoiceResId(keyOrKind: String): Int {
