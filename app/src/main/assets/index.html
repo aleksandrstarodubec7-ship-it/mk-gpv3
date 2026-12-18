@@ -22,12 +22,12 @@
       --red: #ff2b20;
       --red-bg: rgba(255, 43, 32, 0.92);
       --red-border: #ff8a84;
-      --yellow: #facc15;
-      --yellow-bg: rgba(250, 204, 21, 0.22);
-      --yellow-border: rgba(250, 204, 21, 0.58);
+      --yellow: #fde047;
+      --yellow-bg: rgba(250, 204, 21, 0.30);
+      --yellow-border: rgba(253, 224, 71, 0.80);
       --possible: #fb923c;
-      --possible-bg: rgba(251, 146, 60, 0.26);
-      --possible-border: rgba(251, 146, 60, 0.7);
+      --possible-bg: rgba(251, 146, 60, 0.34);
+      --possible-border: rgba(251, 146, 60, 0.85);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -35,7 +35,7 @@
       background: var(--bg);
       color: var(--text);
       line-height: 1.45;
-      padding: 16px 16px 195px 16px;
+      padding: 16px 16px 245px 16px;
     }
     .container { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
     .header {
@@ -521,8 +521,8 @@
     .slot.green { background: var(--green-bg); color: #86efac; border-color: rgba(34, 197, 94, 0.35); }
     .slot.planned { background: var(--planned-bg); color: #fecaca; border-color: var(--planned-border); }
     .slot.red { background: var(--red-bg); color: #ffffff; border-color: var(--red-border); }
-    .slot.yellow { background: var(--yellow-bg); color: #fef08a; border-color: var(--yellow-border); }
-    .slot.possible_off { background: var(--possible-bg); color: #fed7aa; border-color: var(--possible-border); }
+    .slot.yellow { background: var(--yellow-bg); color: #fef9c3; border-color: var(--yellow-border); }
+    .slot.possible_off { background: var(--possible-bg); color: #ffedd5; border-color: var(--possible-border); }
     .slot.changed {
       outline: 2px solid #38bdf8;
       box-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
@@ -550,7 +550,7 @@
     .dot.g { background: var(--green); }
     .dot.p { background: #b91c1c; }
     .dot.r { background: var(--red); }
-    .dot.y { background: #facc15; }
+    .dot.y { background: #fde047; }
     .dot.pos { background: #fb923c; }
     .tg-forecast-box {
       margin-top: 12px;
@@ -619,7 +619,7 @@
       right: 0;
       bottom: 0;
       z-index: 9999;
-      padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px;
+      padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px)) 8px;
       background: rgba(15, 23, 42, 0.98);
       border-top: 1px solid var(--border);
       box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.55);
@@ -630,13 +630,14 @@
       background: linear-gradient(135deg, #1e293b 0%, #172033 100%);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 8px 12px;
+      padding: 6px 8px;
     }
     .ad-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 5px;
+      margin-bottom: 4px;
+      padding: 0 4px;
       font-size: 0.68rem;
       color: var(--muted);
       text-transform: uppercase;
@@ -652,7 +653,7 @@
       min-height: 58px;
       cursor: pointer;
     }
-    .ad-slide-img { width: 100%; max-height: 92px; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto; }
+    .ad-slide-img { width: 100%; height: auto; max-height: 150px; object-fit: contain; border-radius: 10px; display: block; margin: 0 auto; }
     .ad-info { display: flex; flex-direction: column; gap: 2px; }
     .ad-title { font-size: 0.9rem; font-weight: 700; color: #f8fafc; }
     .ad-desc { font-size: 0.78rem; color: #cbd5e1; }
@@ -1534,7 +1535,12 @@
 
     function normalizeState(st) {
       const val = String(st || "").toUpperCase().replace(/-/g, "_").trim();
-      if (val === "POSSIBLE_OUTAGE" || val.includes("POSSIBLE_OUT") || val.includes("OUTAGE_POSSIBLE")) {
+      if (
+        val === "POSSIBLE_OFF" ||
+        val === "POSSIBLE_OUTAGE" ||
+        val.includes("POSSIBLE_OUT") ||
+        val.includes("OUTAGE_POSSIBLE")
+      ) {
         return "possible_off";
       }
       if (
@@ -2110,8 +2116,8 @@
         green: { bg: "#14532d", border: "#22c55e", text: "#86efac", label: "Є світло" },
         planned: { bg: "#7f1d1d", border: "#ef4444", text: "#fecaca", label: "Заплановане" },
         red: { bg: "#dc2626", border: "#fca5a5", text: "#ffffff", label: "Актуальне" },
-        yellow: { bg: "#713f12", border: "#facc15", text: "#fef08a", label: "Електропостач. можливе" },
-        possible_off: { bg: "#7c2d12", border: "#fb923c", text: "#fed7aa", label: "Відключення можливе" }
+        yellow: { bg: "#713f12", border: "#fde047", text: "#fef9c3", label: "Електропостач. можливе" },
+        possible_off: { bg: "#9a3412", border: "#fb923c", text: "#ffedd5", label: "Відключення можливе" }
       };
 
       for (let i = 0; i < 48; i++) {
@@ -2142,7 +2148,7 @@
         { color: "#22c55e", text: "Світло є" },
         { color: "#991b1b", text: "Заплановане" },
         { color: "#ff2b20", text: "Актуальне" },
-        { color: "#facc15", text: "Можливе підкл." },
+        { color: "#fde047", text: "Можливе підкл." },
         { color: "#fb923c", text: "Відключення можливе" }
       ];
       let lx = 20;
@@ -3030,7 +3036,7 @@
       if (!el) {
         el = document.createElement("div");
         el.id = "miniToast";
-        el.style.cssText = "position:fixed;bottom:115px;left:50%;transform:translateX(-50%);background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;padding:10px 16px;border-radius:12px;font-size:0.86rem;font-weight:700;z-index:10000;box-shadow:0 6px 20px rgba(0,0,0,0.6);text-align:center;max-width:90%;";
+        el.style.cssText = "position:fixed;bottom:190px;left:50%;transform:translateX(-50%);background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;padding:10px 16px;border-radius:12px;font-size:0.86rem;font-weight:700;z-index:10000;box-shadow:0 6px 20px rgba(0,0,0,0.6);text-align:center;max-width:90%;";
         document.body.appendChild(el);
       }
       el.textContent = msg;
