@@ -771,7 +771,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 val todayMap = mutableMapOf<String, Array<String>>()
                 val tomorrowMap = mutableMapOf<String, Array<String>>()
                 var hasTomorrow = false
-                val rank = mapOf("green" to 0, "possible_off" to 1, "yellow" to 2, "planned" to 3, "red" to 4)
+                val rank = mapOf("green" to 0, "yellow" to 1, "possible_off" to 2, "planned" to 3, "red" to 4)
 
                 val aArr = JSONArray(aRaw)
                 for (i in 0 until aArr.length()) {
@@ -917,7 +917,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                         subqueue = q
                     )
                 } else if (!curIsPossible && prevIsPossible && !isHardOff(combinedSlots[nowIdx]) && allowNotifications && activeNowByInterval) {
-                    // Якщо після світло-жовтої зони одразу настало планове вимкнення — не спамимо "закінчились"
+                    // Якщо після світло-оранжевої зони одразу настало планове вимкнення — не спамимо "закінчились"
                     val pKey = "possible_end_${scheduleSnapshot.todayKey}_${q}_$nowIdx"
                     deliverOnce(
                         appCtx = appCtx,
@@ -1123,7 +1123,6 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             val liveByQueue: Map<String, TgLiveUpdate>
         )
 
-        // Спочатку шукаємо словесні дати ("18 грудня"), щоб цифри "1.1" не сприймалися як 1 січня
         private fun extractPostDateDdMm(text: String): String? {
             val ukMonthMatch = Regex(
                 """\b([0-3]?\d)\s+(січ[а-яіїє']*|лют[а-яіїє']*|бер[а-яіїє']*|квіт[а-яіїє']*|трав[а-яіїє']*|черв[а-яіїє']*|лип[а-яіїє']*|серп[а-яіїє']*|вер[а-яіїє']*|жовт[а-яіїє']*|лист[а-яіїє']*|груд[а-яіїє']*)""",
@@ -1369,7 +1368,6 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             return result
         }
 
-        // Захоплюємо весь рядок підчерги включно з інтервалами через крапку з комою ";"
         private fun extractSlotsForQueueFromText(text: String, queue: String): Array<String>? {
             val escapedQ = Regex.escape(queue)
             val lineRegex = Regex("""(?:^|[\n\r])\s*(?:підчерга|черга)?\s*$escapedQ\s*[–—:-]\s*([^\n\r]+)""", RegexOption.IGNORE_CASE)
@@ -1648,7 +1646,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
             )
         }
 
-        // Розпізнаємо новий статус POSSIBLE_OUTAGE окремим кольором possible_off (світло-кремовий)
+        // Розпізнаємо статус POSSIBLE_OUTAGE окремим кольором possible_off (світло-оранжевий)
         private fun normalizeSlotState(raw: String): String {
             val v = raw.uppercase(Locale.US).replace("-", "_").trim()
             return when {
