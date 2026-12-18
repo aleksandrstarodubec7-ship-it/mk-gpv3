@@ -825,7 +825,7 @@ class MinuteCheckReceiver : BroadcastReceiver() {
                 val todayMap = mutableMapOf<String, Array<String>>()
                 val tomorrowMap = mutableMapOf<String, Array<String>>()
                 var hasTomorrow = false
-                val rank = mapOf("green" to 0, "yellow" to 1, "possible_off" to 2, "planned" to 3, "red" to 4)
+                val rank = mapOf("green" to 0, "possible_off" to 1, "yellow" to 2, "planned" to 3, "red" to 4)
 
                 val aArr = JSONArray(aRaw)
                 for (i in 0 until aArr.length()) {
