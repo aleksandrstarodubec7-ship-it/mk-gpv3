@@ -36,6 +36,7 @@
       color: var(--text);
       line-height: 1.45;
       padding: 16px 16px 245px 16px;
+      overflow-x: hidden;
     }
     .container { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
     .header {
@@ -172,6 +173,127 @@
       font-size: 0.8rem;
       height: 34px;
       padding: 0 12px;
+    }
+
+    /* Перелистування сторінки «як у книжці» */
+    .book-nav-bar {
+      display: flex;
+      gap: 8px;
+      padding: 6px;
+      border-radius: 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .book-nav-btn {
+      flex: 1;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .book-nav-btn.active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(56, 189, 248, 0.5);
+      color: #ffffff;
+      box-shadow: 0 2px 10px rgba(56, 189, 248, 0.18);
+    }
+    .book-stage {
+      perspective: 1400px;
+    }
+    .book-page {
+      transform-origin: left center;
+      backface-visibility: hidden;
+    }
+    .book-page.hidden-page {
+      display: none;
+    }
+    .book-page.flip-in-next {
+      animation: bookTurnNext 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .book-page.flip-in-prev {
+      transform-origin: right center;
+      animation: bookTurnPrev 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes bookTurnNext {
+      0% {
+        opacity: 0.25;
+        transform: rotateY(-18deg) translateX(48px) scale(0.97);
+      }
+      100% {
+        opacity: 1;
+        transform: rotateY(0deg) translateX(0) scale(1);
+      }
+    }
+    @keyframes bookTurnPrev {
+      0% {
+        opacity: 0.25;
+        transform: rotateY(18deg) translateX(-48px) scale(0.97);
+      }
+      100% {
+        opacity: 1;
+        transform: rotateY(0deg) translateX(0) scale(1);
+      }
+    }
+
+    .tg-feed-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .tg-feed-item {
+      padding: 13px 14px;
+      border-radius: 12px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .tg-feed-item.my-queue {
+      border-color: rgba(56, 189, 248, 0.75);
+      background: rgba(56, 189, 248, 0.08);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.14);
+    }
+    .tg-feed-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .tg-feed-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .tg-tag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(148, 163, 184, 0.16);
+      color: #cbd5e1;
+    }
+    .tg-tag.mine {
+      background: rgba(56, 189, 248, 0.25);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+    }
+    .tg-feed-body {
+      font-size: 0.88rem;
+      color: #e2e8f0;
+      white-space: pre-line;
+      word-break: break-word;
     }
 
     .detected-queue-box {
@@ -686,57 +808,87 @@
     </div>
 
     <div id="mainScheduleView">
-      <div class="card" id="addressTabsCard" style="display: none; margin-bottom: 16px;">
-        <div class="browser-tabs-bar" id="addrTabsBar"></div>
+      <div class="book-nav-bar" id="bookNavBar" style="display: none;">
+        <button type="button" class="book-nav-btn active" id="btnBookSchedule">⚡ Графік</button>
+        <button type="button" class="book-nav-btn" id="btnBookTg">📖 Новини ТГ</button>
       </div>
 
-      <div class="card" style="margin-bottom: 16px;">
-        <div class="status-banner green" id="statusBanner">
-          <div class="status-top-line">
-            <div class="status-main" id="statusMain">Завантаження графіка...</div>
-            <div class="clock-box" id="clockNow">--:--:--</div>
+      <div class="book-stage">
+        <div class="book-page" id="bookPageSchedule">
+          <div class="card" id="addressTabsCard" style="display: none; margin-bottom: 16px;">
+            <div class="browser-tabs-bar" id="addrTabsBar"></div>
           </div>
-          <div class="status-sub" id="statusSub">Отримуємо дані напряму з off.energy.mk.ua</div>
-        </div>
-      </div>
 
-      <div class="card" id="worksCard" style="margin-bottom: 16px;">
-        <div class="card-top">
-          <div class="card-title" id="worksTitle">🛠 Аварійні та планові роботи за адресою</div>
-          <span class="badge" id="worksCountBadge">Оновлення...</span>
-        </div>
-        <div id="worksContainer">
-          <div style="font-size: 0.85rem; color: var(--muted);">Перевірка аварійних та планових робіт...</div>
-        </div>
-      </div>
-
-      <div class="card" style="margin-bottom: 16px;">
-        <div class="day-tabs-row">
-          <div class="day-tabs">
-            <button class="day-tab active" id="tabToday">Сьогодні</button>
-            <button class="day-tab" id="tabTomorrow" disabled>Завтра (очікується)</button>
+          <div class="card" style="margin-bottom: 16px;">
+            <div class="status-banner green" id="statusBanner">
+              <div class="status-top-line">
+                <div class="status-main" id="statusMain">Завантаження графіка...</div>
+                <div class="clock-box" id="clockNow">--:--:--</div>
+              </div>
+              <div class="status-sub" id="statusSub">Отримуємо дані напряму з off.energy.mk.ua</div>
+            </div>
           </div>
-          <button class="btn-share-highlight" id="btnShareSchedule">📤 Поділитися графіком</button>
-        </div>
-        <div class="slots-grid" id="slotsGrid"></div>
-        <div class="tg-live-box" id="tgLiveBox"></div>
-        <div class="tg-forecast-box" id="tgForecastBox"></div>
-        <div class="legend">
-          <span><i class="dot g"></i> Є світло</span>
-          <span><i class="dot p"></i> Заплановане відключення</span>
-          <span><i class="dot r"></i> Актуальне відключення</span>
-          <span><i class="dot y"></i> Електропостачання можливе (жовтий)</span>
-          <span><i class="dot pos"></i> Відключення можливе (світло-оранжевий)</span>
-        </div>
-      </div>
 
-      <div class="card" id="changelogCard">
-        <div class="card-top">
-          <div class="card-title">📋 Журнал змін та подій (за сьогодні)</div>
-          <button class="btn-ghost" id="btnClearLog">Очистити</button>
+          <div class="card" id="worksCard" style="margin-bottom: 16px;">
+            <div class="card-top">
+              <div class="card-title" id="worksTitle">🛠 Аварійні та планові роботи за адресою</div>
+              <span class="badge" id="worksCountBadge">Оновлення...</span>
+            </div>
+            <div id="worksContainer">
+              <div style="font-size: 0.85rem; color: var(--muted);">Перевірка аварійних та планових робіт...</div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom: 16px;">
+            <div class="day-tabs-row">
+              <div class="day-tabs">
+                <button class="day-tab active" id="tabToday">Сьогодні</button>
+                <button class="day-tab" id="tabTomorrow" disabled>Завтра (очікується)</button>
+              </div>
+              <button class="btn-share-highlight" id="btnShareSchedule">📤 Поділитися графіком</button>
+            </div>
+            <div class="slots-grid" id="slotsGrid"></div>
+            <div class="tg-live-box" id="tgLiveBox"></div>
+            <div class="tg-forecast-box" id="tgForecastBox"></div>
+            <div class="legend">
+              <span><i class="dot g"></i> Є світло</span>
+              <span><i class="dot p"></i> Прогнозоване відключення</span>
+              <span><i class="dot r"></i> Додаткове відключення</span>
+              <span><i class="dot y"></i> Заживлення / знеструмлення (жовтий)</span>
+              <span><i class="dot pos"></i> Відключення можливе (світло-оранжевий)</span>
+            </div>
+          </div>
+
+          <div class="card" id="changelogCard">
+            <div class="card-top">
+              <div class="card-title">📋 Журнал змін та подій (за сьогодні)</div>
+              <button class="btn-ghost" id="btnClearLog">Очистити</button>
+            </div>
+            <div class="log-list" id="changelogList">
+              <div style="font-size: 0.85rem; color: var(--muted);">Поки що змін не зафіксовано.</div>
+            </div>
+          </div>
         </div>
-        <div class="log-list" id="changelogList">
-          <div style="font-size: 0.85rem; color: var(--muted);">Поки що змін не зафіксовано.</div>
+
+        <div class="book-page hidden-page" id="bookPageTgFeed">
+          <div class="card">
+            <div class="card-top">
+              <div class="card-title">📖 Офіційні новини @mk_energy_ua</div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <span class="badge" id="tgFeedBadge">Оновлення...</span>
+                <button type="button" class="btn-ghost" id="btnRefreshTgFeed">↻</button>
+              </div>
+            </div>
+            <div style="font-size:0.8rem;color:var(--muted);margin-bottom:12px;">
+              Листай праворуч або натисни «⚡ Графік», щоб повернутися. Повідомлення з твоєю чергою <strong style="color:var(--accent);" id="tgFeedMyQueueLabel">4.1</strong> підсвічені.
+            </div>
+            <div class="tg-feed-list" id="tgFeedList">
+              <div style="font-size: 0.85rem; color: var(--muted);">Завантаження стрічки новин...</div>
+            </div>
+            <div style="margin-top:14px;text-align:center;">
+              <button type="button" class="btn-ghost" id="btnOpenTgChannel">Відкрити @mk_energy_ua у Telegram ↗</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -905,7 +1057,7 @@
         <div class="toggle-row">
           <div class="toggle-row-left">
             <span class="toggle-label-main">🧪 Накладання прогнозів та змін з Telegram @mk_energy_ua (експериментально)</span>
-            <div class="toggle-hint">Малює прогноз на завтра з Telegram до виходу на офіційному сайті та накладає оперативні зміни по підгрупах на сьогодні.</div>
+            <div class="toggle-hint">Малює прогноз на завтра з Telegram до виходу на офіційному сайті, накладає оперативні зміни та відкриває стрічку новин ТГ свайпом.</div>
           </div>
           <label class="toggle-switch">
             <input type="checkbox" id="optTgExperimentalOverlay" checked />
@@ -967,6 +1119,7 @@
   <script>
     const OFF_BASE = "https://off.energy.mk.ua";
     const OUTAGE_API_URL = "https://www.energy.mk.ua/outage/api/v1/outage";
+    const TG_FEED_URL = "https://mk-gpv-push-worker.aleksandrstarodubec7.workers.dev/tg-feed";
     const ADS_JSON_URL = "https://raw.githubusercontent.com/aleksandrstarodubec7-ship-it/mk-gpv3/main/ads.json";
     const ADS_REFRESH_TTL_MS = 4 * 60 * 60 * 1000;
     const SUBQUEUES = ["1.1", "1.2", "2.1", "2.2", "3.1", "3.2", "4.1", "4.2", "5.1", "5.2", "6.1", "6.2"];
@@ -979,6 +1132,7 @@
       fullScheduleMap: "mk_full_schedule_map_v3",
       fullWorksMap: "mk_full_works_map_v3",
       bannersCache: "mk_banners_cache_v5",
+      tgFeedCache: "mk_tg_feed_cache_v1",
       addresses: "mk_saved_addresses_v3",
       settings: "mk_app_settings_v4",
       sentNotifs: "mk_sent_notifications_v3",
@@ -1002,6 +1156,7 @@
     let isOfflineMode = false;
     let changedSlotIndices = new Set();
     let activeDay = "today";
+    let currentBookPage = "schedule";
     let queueIdToNameMap = {};
     let pendingAddressDraft = null;
 
@@ -1027,6 +1182,14 @@
       try {
         localStorage.setItem(key, JSON.stringify(val));
       } catch (_) {}
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
 
     function loadSettings() {
@@ -1213,10 +1376,10 @@
           (item) => `
           <div class="log-item">
             <div class="log-item-top">
-              <span class="log-title">${item.title || "Сповіщення"}</span>
-              <span class="log-time">${item.time || ""}</span>
+              <span class="log-title">${escapeHtml(item.title || "Сповіщення")}</span>
+              <span class="log-time">${escapeHtml(item.time || "")}</span>
             </div>
-            <div class="log-body">${item.body || ""}</div>
+            <div class="log-body">${escapeHtml(item.body || "")}</div>
           </div>
         `
         )
@@ -1293,6 +1456,163 @@
         }, 700);
       }
     }
+
+    /* Логіка перелистування «як у книжці» */
+    function updateBookNavVisibility() {
+      const nav = document.getElementById("bookNavBar");
+      const enabled = settings.tgExperimentalOverlay !== false;
+      if (!nav) return;
+      nav.style.display = enabled ? "flex" : "none";
+      if (!enabled && currentBookPage !== "schedule") {
+        openBookPage("schedule", false);
+      }
+    }
+
+    function openBookPage(targetPage, animate = true) {
+      if (settings.tgExperimentalOverlay === false) {
+        targetPage = "schedule";
+      }
+      if (targetPage === currentBookPage && animate) return;
+
+      const prevPage = currentBookPage;
+      currentBookPage = targetPage;
+
+      const pSched = document.getElementById("bookPageSchedule");
+      const pTg = document.getElementById("bookPageTgFeed");
+      const bSched = document.getElementById("btnBookSchedule");
+      const bTg = document.getElementById("btnBookTg");
+
+      pSched.classList.remove("flip-in-next", "flip-in-prev");
+      pTg.classList.remove("flip-in-next", "flip-in-prev");
+
+      if (targetPage === "tg") {
+        pSched.classList.add("hidden-page");
+        pTg.classList.remove("hidden-page");
+        bSched.classList.remove("active");
+        bTg.classList.add("active");
+        if (animate && prevPage !== "tg") {
+          pTg.classList.add("flip-in-next");
+        }
+        loadTelegramFeed(false);
+      } else {
+        pTg.classList.add("hidden-page");
+        pSched.classList.remove("hidden-page");
+        bTg.classList.remove("active");
+        bSched.classList.add("active");
+        if (animate && prevPage !== "schedule") {
+          pSched.classList.add("flip-in-prev");
+        }
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function renderTelegramFeed(posts, fromCache) {
+      const listEl = document.getElementById("tgFeedList");
+      const badgeEl = document.getElementById("tgFeedBadge");
+      const myQueueEl = document.getElementById("tgFeedMyQueueLabel");
+      if (myQueueEl) myQueueEl.textContent = selectedQueue;
+
+      if (!Array.isArray(posts) || posts.length === 0) {
+        badgeEl.textContent = fromCache ? "Кеш порожній" : "Немає постів";
+        listEl.innerHTML = `<div style="font-size: 0.85rem; color: var(--muted);">Поки що немає збережених новин із каналу @mk_energy_ua.</div>`;
+        return;
+      }
+
+      badgeEl.textContent = `Постів: ${posts.length}${fromCache ? " (кеш)" : ""}`;
+      listEl.innerHTML = posts
+        .map((p) => {
+          const sqs = Array.isArray(p.subqueues) ? p.subqueues : [];
+          const hasMine = sqs.includes(selectedQueue);
+          const tagsHtml = sqs
+            .slice(0, 6)
+            .map((sq) => `<span class="tg-tag${sq === selectedQueue ? " mine" : ""}">${escapeHtml(sq)}</span>`)
+            .join("");
+          return `
+            <div class="tg-feed-item${hasMine ? " my-queue" : ""}">
+              <div class="tg-feed-meta">
+                <span>🕒 ${escapeHtml(p.time || "Нещодавно")}</span>
+                <div class="tg-feed-tags">${tagsHtml}</div>
+              </div>
+              <div class="tg-feed-body">${escapeHtml(p.text || "")}</div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    async function loadTelegramFeed(forceRefresh) {
+      if (settings.tgExperimentalOverlay === false) return;
+      const badgeEl = document.getElementById("tgFeedBadge");
+      const cached = loadJsonStorage(STORAGE_KEYS.tgFeedCache, null);
+      if (cached && Array.isArray(cached.posts) && cached.posts.length > 0) {
+        renderTelegramFeed(cached.posts, true);
+        if (!forceRefresh && (Date.now() - Number(cached.fetchedAt || 0)) < 45_000) {
+          return;
+        }
+      } else if (badgeEl) {
+        badgeEl.textContent = "Оновлення...";
+      }
+
+      try {
+        const resp = await fetch(`${TG_FEED_URL}?_=${Date.now()}`, { cache: "no-store" });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const json = await resp.json();
+        const posts = Array.isArray(json?.posts) ? json.posts : [];
+        if (posts.length > 0) {
+          saveJsonStorage(STORAGE_KEYS.tgFeedCache, { posts, fetchedAt: Date.now() });
+          renderTelegramFeed(posts, false);
+        } else if (!cached) {
+          renderTelegramFeed([], false);
+        }
+      } catch (_) {
+        if (cached && Array.isArray(cached.posts)) {
+          renderTelegramFeed(cached.posts, true);
+        } else if (badgeEl) {
+          badgeEl.textContent = "Офлайн";
+        }
+      }
+    }
+
+    (function setupBookSwipe() {
+      let touchStartX = 0;
+      let touchStartY = 0;
+      let ignoreSwipe = false;
+      const mainView = document.getElementById("mainScheduleView");
+      if (!mainView) return;
+
+      mainView.addEventListener("touchstart", (e) => {
+        if (settings.tgExperimentalOverlay === false || e.touches.length !== 1) {
+          ignoreSwipe = true;
+          return;
+        }
+        const t = e.target;
+        if (t && t.closest && (t.closest(".works-table-wrap") || t.closest("input") || t.closest("select") || t.closest(".browser-tabs-bar"))) {
+          ignoreSwipe = true;
+          return;
+        }
+        ignoreSwipe = false;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+
+      mainView.addEventListener("touchend", (e) => {
+        if (ignoreSwipe || settings.tgExperimentalOverlay === false || !e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.8) {
+          if (dx < 0 && currentBookPage === "schedule") {
+            openBookPage("tg", true);
+          } else if (dx > 0 && currentBookPage === "tg") {
+            openBookPage("schedule", true);
+          }
+        }
+      }, { passive: true });
+    })();
+
+    document.getElementById("btnBookSchedule").onclick = () => openBookPage("schedule", true);
+    document.getElementById("btnBookTg").onclick = () => openBookPage("tg", true);
+    document.getElementById("btnRefreshTgFeed").onclick = () => loadTelegramFeed(true);
+    document.getElementById("btnOpenTgChannel").onclick = () => openExternalLink("https://t.me/mk_energy_ua");
 
     function loadTelegramForecastFromBridge() {
       tgForecastData = null;
@@ -1406,6 +1726,7 @@
         settingsPanel.classList.remove("open");
         mainView.style.display = "block";
         gearBtn.style.display = "inline-flex";
+        updateBookNavVisibility();
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
     }
@@ -1549,6 +1870,7 @@
         val === "CURRENT" ||
         val === "ON_RED" ||
         val === "АКТУАЛЬНЕ" ||
+        val === "ДОДАТКОВЕ" ||
         val.includes("ACTUAL") ||
         val.includes("EMERG")
       ) {
@@ -1559,6 +1881,7 @@
         val === "OFF" ||
         val === "ITEM_OFF" ||
         val === "ЗАПЛАНОВАНЕ" ||
+        val === "ПРОГНОЗОВАНЕ" ||
         val.includes("OUTAGE") ||
         val.includes("DISABLE") ||
         val.includes("PLAN")
@@ -1583,9 +1906,9 @@
     function stateHumanName(st) {
       const norm = normalizeState(st);
       if (norm === "possible_off") return "Відключення можливе";
-      if (norm === "red") return "Актуальне відключення";
-      if (norm === "planned") return "Заплановане відключення";
-      if (norm === "yellow") return "Електропостачання можливе";
+      if (norm === "red") return "Додаткове відключення";
+      if (norm === "planned") return "Прогнозоване відключення";
+      if (norm === "yellow") return "Заживлення / знеструмлення";
       return "Є світло";
     }
 
@@ -1715,7 +2038,7 @@
         btn.className = `addr-tab-btn${isActive ? " active" : ""}${!item.tabEnabled ? " disabled-tab" : ""}`;
         const labelText = item.tabName || (idx === 0 ? "Дім" : `Адреса ${idx + 1}`);
         const qSuffix = item.gpv ? ` (${item.gpv})` : "";
-        btn.innerHTML = `<span class="tab-status-dot ${item.tabEnabled ? "on" : "off"}"></span>${labelText}${qSuffix}`;
+        btn.innerHTML = `<span class="tab-status-dot ${item.tabEnabled ? "on" : "off"}"></span>${escapeHtml(labelText)}${escapeHtml(qSuffix)}`;
         btn.onclick = () => {
           activeAddressId = item.id;
           localStorage.setItem(STORAGE_KEYS.activeAddrId, activeAddressId);
@@ -1957,11 +2280,11 @@
       banner.className = `status-banner ${curState}`;
       main.textContent =
         curState === "red"
-          ? `Підчерга ${selectedQueue}: Зараз актуальне відключення`
+          ? `Підчерга ${selectedQueue}: Зараз додаткове відключення`
           : curState === "planned"
-            ? `Підчерга ${selectedQueue}: Заплановане відключення`
+            ? `Підчерга ${selectedQueue}: Прогнозоване відключення`
             : curState === "yellow"
-              ? `Підчерга ${selectedQueue}: Електропостачання можливе`
+              ? `Підчерга ${selectedQueue}: Заживлення / знеструмлення`
               : curState === "possible_off"
                 ? `Підчерга ${selectedQueue}: Відключення можливе`
                 : `Підчерга ${selectedQueue}: Світло є`;
@@ -1994,14 +2317,14 @@
         const nextSt = combinedSlots[nextIdx];
         const nextLabel =
           nextSt === "red"
-            ? "актуальне вимкнення"
+            ? "додаткове відключення"
             : nextSt === "planned"
-              ? "заплановане вимкнення"
+              ? "прогнозоване відключення"
               : nextSt === "yellow"
-                ? "електропостачання можливе"
+                ? "заживлення / знеструмлення"
                 : nextSt === "possible_off"
                   ? "відключення можливе"
-                  : "ввімкнення";
+                  : "світло є";
         const dayHint = dayOffset > 0 ? " (завтра)" : "";
         sub.textContent = `Наступна зміна (${nextLabel}) о ${nextTimeStr}${dayHint} • Залишилось: ${formatCountdownText(targetDate, now)}${offlineNote}`;
       } else {
@@ -2013,6 +2336,7 @@
 
     function renderSchedule() {
       updateHeaderBadge();
+      updateBookNavVisibility();
       loadTelegramForecastFromBridge();
       updateTomorrowTabUi();
 
@@ -2038,11 +2362,11 @@
         div.className = `slot ${st}` + (isNow ? " now" : "") + (isChanged ? " changed" : "");
         const stateLabel =
           st === "red"
-            ? "Актуальне"
+            ? "Додаткове"
             : st === "planned"
-              ? "Заплановане"
+              ? "Прогнозоване"
               : st === "yellow"
-                ? "Електропостач. можливе"
+                ? "Заживл./знеструм."
                 : st === "possible_off"
                   ? "Відключ. можливе"
                   : "Є світло";
@@ -2114,10 +2438,10 @@
 
       const palette = {
         green: { bg: "#14532d", border: "#22c55e", text: "#86efac", label: "Є світло" },
-        planned: { bg: "#7f1d1d", border: "#ef4444", text: "#fecaca", label: "Заплановане" },
-        red: { bg: "#dc2626", border: "#fca5a5", text: "#ffffff", label: "Актуальне" },
-        yellow: { bg: "#713f12", border: "#fde047", text: "#fef9c3", label: "Електропостач. можливе" },
-        possible_off: { bg: "#9a3412", border: "#fb923c", text: "#ffedd5", label: "Відключення можливе" }
+        planned: { bg: "#7f1d1d", border: "#ef4444", text: "#fecaca", label: "Прогнозоване" },
+        red: { bg: "#dc2626", border: "#fca5a5", text: "#ffffff", label: "Додаткове" },
+        yellow: { bg: "#713f12", border: "#fde047", text: "#fef9c3", label: "Заживл./знеструм." },
+        possible_off: { bg: "#9a3412", border: "#fb923c", text: "#ffedd5", label: "Відключ. можливе" }
       };
 
       for (let i = 0; i < 48; i++) {
@@ -2145,16 +2469,16 @@
       }
 
       const legendItems = [
-        { color: "#22c55e", text: "Світло є" },
-        { color: "#991b1b", text: "Заплановане" },
-        { color: "#ff2b20", text: "Актуальне" },
-        { color: "#fde047", text: "Можливе підкл." },
-        { color: "#fb923c", text: "Відключення можливе" }
+        { color: "#22c55e", text: "Є світло" },
+        { color: "#991b1b", text: "Прогнозоване" },
+        { color: "#ff2b20", text: "Додаткове" },
+        { color: "#fde047", text: "Заживл./знеструм." },
+        { color: "#fb923c", text: "Відключ. можливе" }
       ];
       let lx = 20;
       const ly = height - 106;
       ctx.textAlign = "left";
-      ctx.font = "600 16px sans-serif";
+      ctx.font = "600 15px sans-serif";
       legendItems.forEach((item) => {
         ctx.beginPath();
         ctx.arc(lx + 6, ly - 5, 6, 0, Math.PI * 2);
@@ -2162,8 +2486,8 @@
         ctx.fill();
 
         ctx.fillStyle = "#e2e8f0";
-        ctx.fillText(item.text, lx + 18, ly);
-        lx += ctx.measureText(item.text).width + 26;
+        ctx.fillText(item.text, lx + 17, ly);
+        lx += ctx.measureText(item.text).width + 24;
       });
 
       const footerY = height - 62;
@@ -2421,9 +2745,9 @@
           return `
             <tr>
               <td><span class="work-badge ${emergency ? "" : "planned"}">${emergency ? "Аварійні" : "Планові"}</span></td>
-              <td class="td-nowrap">${w.startAt || "—"}</td>
-              <td class="td-nowrap">${w.finishAt || "—"}</td>
-              <td>${w.reason || w.workType || "Перерва в електропостачанні"}</td>
+              <td class="td-nowrap">${escapeHtml(w.startAt || "—")}</td>
+              <td class="td-nowrap">${escapeHtml(w.finishAt || "—")}</td>
+              <td>${escapeHtml(w.reason || w.workType || "Перерва в електропостачанні")}</td>
             </tr>
           `;
         })
@@ -2897,6 +3221,9 @@
       setSettingsViewMode(false);
       loadSchedule();
       loadWorks();
+      if (currentBookPage === "tg") {
+        loadTelegramFeed(true);
+      }
     };
 
     document.getElementById("btnCloseSettingsNoSave").onclick = () => {
@@ -2939,6 +3266,9 @@
       loadSchedule();
       loadWorks();
       loadBanners(true);
+      if (currentBookPage === "tg") {
+        loadTelegramFeed(true);
+      }
     };
 
     document.getElementById("btnShareSchedule").onclick = () => {
@@ -3109,15 +3439,15 @@
         : "";
 
       if (imgSrc) {
-        body.innerHTML = `<a class="ad-slide" id="adActiveLink" href="${href}"><img class="ad-slide-img" src="${imgSrc}" alt="${slide.title || slide.badge || "Банер"}" /></a>`;
+        body.innerHTML = `<a class="ad-slide" id="adActiveLink" href="${href}"><img class="ad-slide-img" src="${imgSrc}" alt="${escapeHtml(slide.title || slide.badge || "Банер")}" /></a>`;
       } else {
         body.innerHTML = `
           <a class="ad-slide" id="adActiveLink" href="${href}">
             <div class="ad-info">
-              <div class="ad-title">${slide.title || "Оголошення"}</div>
-              <div class="ad-desc">${slide.text || slide.description || ""}</div>
+              <div class="ad-title">${escapeHtml(slide.title || "Оголошення")}</div>
+              <div class="ad-desc">${escapeHtml(slide.text || slide.description || "")}</div>
             </div>
-            <span class="ad-cta">${slide.cta || "Перейти"}</span>
+            <span class="ad-cta">${escapeHtml(slide.cta || "Перейти")}</span>
           </a>
         `;
       }
@@ -3249,6 +3579,9 @@
       renderSchedule();
       loadSchedule();
       loadWorks();
+      if (currentBookPage === "tg") {
+        loadTelegramFeed(false);
+      }
     }, 60000);
 
     document.addEventListener("visibilitychange", () => {
@@ -3257,6 +3590,9 @@
         window.refreshBatteryStatusUi();
         loadSchedule();
         loadWorks();
+        if (currentBookPage === "tg") {
+          loadTelegramFeed(false);
+        }
       } else {
         syncConfigToAndroid();
       }
