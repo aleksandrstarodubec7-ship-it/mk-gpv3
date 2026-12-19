@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "ua.mk.gpv.obl"
-    compileSdk = 35
+    compileSdk = 34
 
     defaultConfig {
         applicationId = "ua.mk.gpv.obl"
@@ -29,6 +29,8 @@ android {
                 storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
                 keyAlias = System.getenv("KEY_ALIAS") ?: ""
                 keyPassword = System.getenv("KEY_PASSWORD") ?: ""
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }
