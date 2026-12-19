@@ -614,12 +614,13 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
             val quiet = isQuietTimeNow(appCtx)
             val mode = getAlertMode(appCtx)
             val lowerKind = kind.lowercase().trim()
+            val isTelegramEvent = lowerKind == "forecast" ||
+                lowerKind == "tg_live" ||
+                lowerKind == "tg_tomorrow"
 
             val allowVoice = voiceKey.isNotBlank() &&
                 !voiceKey.equals("none", ignoreCase = true) &&
-                lowerKind != "forecast" &&
-                lowerKind != "tg_live" &&
-                lowerKind != "tg_tomorrow"
+                !isTelegramEvent
 
             val effectiveMode = if (mode == "voice" && !allowVoice) "sound" else mode
 
@@ -655,17 +656,22 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                 return
             }
 
-            wakeScreenBriefly(appCtx)
+            // Повідомлення з Telegram не пробуджують екран
+            if (!isTelegramEvent) {
+                wakeScreenBriefly(appCtx)
+            }
 
             when (effectiveMode) {
                 "text" -> {
                     stopActiveAudio(appCtx)
-                    val textNotif = NotificationCompat.Builder(appCtx, CHANNEL_TEXT_WAKE_ID)
+                    val channelId = if (isTelegramEvent) CHANNEL_SILENT_ID else CHANNEL_TEXT_WAKE_ID
+                    val prio = if (isTelegramEvent) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH
+                    val textNotif = NotificationCompat.Builder(appCtx, channelId)
                         .setSmallIcon(android.R.drawable.ic_dialog_info)
                         .setContentTitle(title)
                         .setContentText(body)
                         .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                        .setPriority(prio)
                         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                         .setSound(null)
                         .setVibrate(null)
@@ -699,7 +705,9 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
 
                 else -> {
                     stopActiveAudio(appCtx)
-                    vibrateAlert(appCtx)
+                    if (!isTelegramEvent) {
+                        vibrateAlert(appCtx)
+                    }
                     val defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                     val soundNotif = NotificationCompat.Builder(appCtx, CHANNEL_SOUND_ID)
                         .setSmallIcon(android.R.drawable.ic_dialog_alert)
@@ -709,7 +717,7 @@ class GpvFirebaseMessagingService : FirebaseMessagingService() {
                         .setPriority(NotificationCompat.PRIORITY_HIGH)
                         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                         .setSound(defaultSoundUri)
-                        .setVibrate(longArrayOf(0, 300, 150, 300))
+                        .setVibrate(if (isTelegramEvent) null else longArrayOf(0, 300, 150, 300))
                         .setAutoCancel(true)
                         .setContentIntent(pendingIntent)
                         .build()
