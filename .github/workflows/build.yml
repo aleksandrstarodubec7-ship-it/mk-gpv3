@@ -54,8 +54,21 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleRelease --stacktrace
 
+      - name: Verify Signed Release APK
+        run: |
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "ERROR: app-release.apk not found! Probably unsigned APK was built."
+            ls -la app/build/outputs/apk/release/
+            exit 1
+          fi
+          APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose "$APK_PATH"
+          fi
+
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: mk-gpv-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/release/app-release.apk
