@@ -35,7 +35,7 @@
       background: var(--bg);
       color: var(--text);
       line-height: 1.45;
-      padding: 16px 16px 245px 16px;
+      padding: 16px 16px 96px 16px;
       overflow-x: hidden;
     }
     .container { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
@@ -736,62 +736,52 @@
     }
 
     .ad-dock {
-      position: fixed;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      z-index: 9999;
-      padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px)) 8px;
-      background: rgba(15, 23, 42, 0.98);
-      border-top: 1px solid var(--border);
-      box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.55);
-    }
-    .ad-card {
-      max-width: 980px;
-      margin: 0 auto;
-      background: linear-gradient(135deg, #1e293b 0%, #172033 100%);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 6px 8px;
-    }
-    .ad-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 4px;
-      padding: 0 4px;
-      font-size: 0.68rem;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-    .ad-slide {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      text-decoration: none;
-      color: var(--text);
-      min-height: 58px;
-      cursor: pointer;
-    }
-    .ad-slide-img { width: 100%; height: auto; max-height: 150px; object-fit: contain; border-radius: 10px; display: block; margin: 0 auto; }
-    .ad-info { display: flex; flex-direction: column; gap: 2px; }
-    .ad-title { font-size: 0.9rem; font-weight: 700; color: #f8fafc; }
-    .ad-desc { font-size: 0.78rem; color: #cbd5e1; }
-    .ad-cta {
-      flex-shrink: 0;
-      padding: 7px 12px;
-      border-radius: 9px;
-      background: rgba(56, 189, 248, 0.16);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      color: var(--accent);
-      font-size: 0.78rem;
-      font-weight: 700;
-    }
-    .ad-dots { display: flex; gap: 5px; margin-top: 6px; justify-content: center; }
-    .ad-dot { width: 7px; height: 7px; border-radius: 50%; background: #475569; border: none; padding: 0; }
-    .ad-dot.active { background: var(--accent); width: 18px; border-radius: 999px; }
+   position: fixed;
+   left: 0;
+   right: 0;
+   bottom: 0;
+   z-index: 9999;
+   padding: 4px 6px calc(6px + env(safe-area-inset-bottom, 0px)) 6px;
+   background: rgba(15, 23, 42, 0.98);
+   border-top: 1px solid var(--border);
+   box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.5);
+ }
+ .ad-card {
+   max-width: 980px;
+   margin: 0 auto;
+   background: linear-gradient(135deg, #1e293b 0%, #172033 100%);
+   border: 1px solid var(--border);
+   border-radius: 12px;
+   padding: 3px 4px;
+ }
+ .ad-header { display: none; }
+ .ad-slide {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   gap: 10px;
+   text-decoration: none;
+   color: var(--text);
+   min-height: 44px;
+   cursor: pointer;
+ }
+ .ad-slide-img { width: 100%; height: auto; max-height: 64px; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto; }
+ .ad-info { display: flex; flex-direction: column; gap: 2px; }
+ .ad-title { font-size: 0.9rem; font-weight: 700; color: #f8fafc; }
+ .ad-desc { font-size: 0.78rem; color: #cbd5e1; }
+ .ad-cta {
+   flex-shrink: 0;
+   padding: 7px 12px;
+   border-radius: 9px;
+   background: rgba(56, 189, 248, 0.16);
+   border: 1px solid rgba(56, 189, 248, 0.35);
+   color: var(--accent);
+   font-size: 0.78rem;
+   font-weight: 700;
+ }
+ .ad-dots { display: flex; gap: 4px; margin-top: 3px; justify-content: center; }
+ .ad-dot { width: 5px; height: 5px; border-radius: 50%; background: #475569; border: none; padding: 0; }
+ .ad-dot.active { background: var(--accent); width: 14px; border-radius: 999px; }
   </style>
 </head>
 <body>
@@ -1131,7 +1121,7 @@
       schedule: "mk_cached_schedule_live_v3",
       fullScheduleMap: "mk_full_schedule_map_v3",
       fullWorksMap: "mk_full_works_map_v3",
-      bannersCache: "mk_banners_cache_v5",
+      bannersCache: "mk_banners_cache_v6",
       tgFeedCache: "mk_tg_feed_cache_v1",
       addresses: "mk_saved_addresses_v3",
       settings: "mk_app_settings_v4",
@@ -3366,7 +3356,7 @@
       if (!el) {
         el = document.createElement("div");
         el.id = "miniToast";
-        el.style.cssText = "position:fixed;bottom:190px;left:50%;transform:translateX(-50%);background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;padding:10px 16px;border-radius:12px;font-size:0.86rem;font-weight:700;z-index:10000;box-shadow:0 6px 20px rgba(0,0,0,0.6);text-align:center;max-width:90%;";
+        el.style.cssText = "position:fixed;bottom:88px;left:50%;transform:translateX(-50%);background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;padding:10px 16px;border-radius:12px;font-size:0.86rem;font-weight:700;z-index:10000;box-shadow:0 6px 20px rgba(0,0,0,0.6);text-align:center;max-width:90%;";
         document.body.appendChild(el);
       }
       el.textContent = msg;
